@@ -1396,6 +1396,7 @@ function jtpLookupDraw() {
     .catch(function(e) { if (e && e.name === 'AbortError') { msg.textContent = ''; return; } msg.style.color = 'var(--red)'; msg.textContent = 'Lookup failed.'; });
 }
 
+function checkErrMsg(err) { return (err && err.name === 'AbortError') ? 'The server is busy updating draw results. Please wait a few seconds and try again.' : 'Error: ' + (err && err.message ? err.message : 'Request failed.'); }
 function checkNumbers() {
   if (!jtpDrawn.length) {
     document.getElementById('checkResult').innerHTML = '<div style="color:var(--red);font-size:13px;">Select a draw date first.</div>';
@@ -1434,7 +1435,7 @@ function checkNumbers() {
     }
   }
   var _b=document.getElementById('jtpCheckBtn');if(_b){_b.disabled=true;_b.textContent='Checking...';}
-  var _acC = new AbortController(); setTimeout(function(){_acC.abort();}, 15000);
+  var _acC = new AbortController(); setTimeout(function(){_acC.abort();}, 45000);
   fetch('/check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ drawn: drawn, lines: lines }), signal: _acC.signal })
     .then(function(res) { return res.json(); })
     .then(function(data) {
@@ -1471,7 +1472,7 @@ function checkNumbers() {
       html += '<div class="check-total"><div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px;">' + totalLabel + '</div><div class="amount">' + totalDisplay + '</div>' + (hasCombo ? '<div style="font-size:11px;color:var(--muted);margin-top:4px;">Base game + Combo combined</div>' : '') + '<div style="font-size:11px;color:var(--muted);margin-top:4px;">Jackpot assumes no other winners. Base prizes are pari-mutuel estimates.</div></div>';
       document.getElementById('checkResult').innerHTML = html;
     })
-    .catch(function(err) { document.getElementById('checkResult').innerHTML = '<div style="color:var(--red);">Error: ' + err.message + '</div>'; })
+    .catch(function(err) { document.getElementById('checkResult').innerHTML = '<div style="color:var(--red);">' + checkErrMsg(err) + '</div>'; })
     .finally(function(){var _b=document.getElementById('jtpCheckBtn');if(_b){_b.disabled=false;_b.textContent='Calculate Winnings';}});
 }
 
@@ -1869,7 +1870,7 @@ function lxCheckNumbers() {
   var lxPending = allLines.length;
   var _b=document.getElementById('lxCheckBtn');if(_b){_b.disabled=true;_b.textContent='Checking...';}
   allLines.forEach(function(lineNums, lineIdx) {
-    var _acLXC = new AbortController(); setTimeout(function(){_acLXC.abort();}, 15000);
+    var _acLXC = new AbortController(); setTimeout(function(){_acLXC.abort();}, 45000);
     fetch('/check/lottox', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ drawn: drawn, line: lineNums, multiplier: mult, doublePlayDrawn: lineIdx === 0 ? dpDrawn : null, ezMatch: lineIdx === 0 ? ezMatch : 0 }), signal: _acLXC.signal })
       .then(function(res) { return res.json(); })
       .then(function(data) {
@@ -1905,7 +1906,7 @@ function lxCheckNumbers() {
         lxResultEl.innerHTML = html;
         var _b=document.getElementById('lxCheckBtn');if(_b){_b.disabled=false;_b.textContent='Calculate Winnings';}
       })
-      .catch(function(err) { lxResultEl.innerHTML = '<div style="color:var(--red);">Error: ' + err.message + '</div>'; var _b=document.getElementById('lxCheckBtn');if(_b){_b.disabled=false;_b.textContent='Calculate Winnings';} });
+      .catch(function(err) { lxResultEl.innerHTML = '<div style="color:var(--red);">' + checkErrMsg(err) + '</div>'; var _b=document.getElementById('lxCheckBtn');if(_b){_b.disabled=false;_b.textContent='Calculate Winnings';} });
   });
 }
 
@@ -2116,7 +2117,7 @@ function cpCheckNumbers() {
     res.innerHTML = '<div style="color:var(--red);font-size:13px;">Enter your prize multiplier (5-250) from your ticket.</div>'; return;
   }
   var _b=document.getElementById('cpCheckBtn');if(_b){_b.disabled=true;_b.textContent='Checking...';}
-  var _acCPC = new AbortController(); setTimeout(function(){_acCPC.abort();}, 15000);
+  var _acCPC = new AbortController(); setTimeout(function(){_acCPC.abort();}, 45000);
   fetch('/check/cashpop', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ winningNumber: wn, yourNumber: yn, playAmount: pa, prizeMultiplier: pm }), signal: _acCPC.signal })
     .then(function(r) { return r.json(); })
     .then(function(data) {
@@ -2135,7 +2136,7 @@ function cpCheckNumbers() {
       }
       res.innerHTML = html;
     })
-    .catch(function(err) { res.innerHTML = '<div style="color:var(--red);">Error: ' + err.message + '</div>'; })
+    .catch(function(err) { res.innerHTML = '<div style="color:var(--red);">' + checkErrMsg(err) + '</div>'; })
     .finally(function(){var _b=document.getElementById('cpCheckBtn');if(_b){_b.disabled=false;_b.textContent='Calculate Winnings';}});
 }
 
@@ -2607,7 +2608,7 @@ function f5CheckNumbers() {
   var f5Pending = f5AllLines.length;
   var _b=document.getElementById('f5CheckBtn');if(_b){_b.disabled=true;_b.textContent='Checking...';}
   f5AllLines.forEach(function(lineNums, lineIdx) {
-    var _acF5C = new AbortController(); setTimeout(function(){_acF5C.abort();}, 15000);
+    var _acF5C = new AbortController(); setTimeout(function(){_acF5C.abort();}, 45000);
     fetch('/check/fantasy5', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ drawn: drawn, line: lineNums, ezMatch: lineIdx === 0 ? (parseInt(document.getElementById('f5EZMatch').value) || 0) : 0 }), signal: _acF5C.signal })
       .then(function(res) { return res.json(); })
       .then(function(data) {
@@ -2640,7 +2641,7 @@ function f5CheckNumbers() {
         f5ResultEl.innerHTML = html;
         var _b=document.getElementById('f5CheckBtn');if(_b){_b.disabled=false;_b.textContent='Calculate Winnings';}
       })
-      .catch(function(err) { f5ResultEl.innerHTML = '<div style="color:var(--red);">Error: ' + err.message + '</div>'; var _b=document.getElementById('f5CheckBtn');if(_b){_b.disabled=false;_b.textContent='Calculate Winnings';} });
+      .catch(function(err) { f5ResultEl.innerHTML = '<div style="color:var(--red);">' + checkErrMsg(err) + '</div>'; var _b=document.getElementById('f5CheckBtn');if(_b){_b.disabled=false;_b.textContent='Calculate Winnings';} });
   });
 }
 
@@ -3086,7 +3087,7 @@ function pickCheckNumbers() {
   var useFB=document.getElementById('pickCheckFireball').checked;
   var fb=useFB?pickFireballDrawn:null;
   var _b=document.getElementById('pickCheckBtn');if(_b){_b.disabled=true;_b.textContent='Checking...';}
-  var _ac=new AbortController();setTimeout(function(){_ac.abort();},15000);
+  var _ac=new AbortController();setTimeout(function(){_ac.abort();},45000);
   fetch('/check/pick',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({game:pickGame,drawn:pickDrawn,fireball:fb,played:played,playType:pt,playAmount:pa}),signal:_ac.signal})
     .then(function(r){return r.json();})
     .then(function(data){
@@ -3116,7 +3117,7 @@ function pickCheckNumbers() {
         inp.className='num-input'+(pickDrawn[i]===played[i]?' matched':'');
       });
     })
-    .catch(function(err){document.getElementById('pickCheckResult').innerHTML='<div style="color:var(--red);">Error: '+err.message+'</div>';})
+    .catch(function(err){document.getElementById('pickCheckResult').innerHTML='<div style="color:var(--red);">' + checkErrMsg(err) + '</div>';})
     .finally(function(){var _b=document.getElementById('pickCheckBtn');if(_b){_b.disabled=false;_b.textContent='Calculate Winnings';}});
 }
 
@@ -3384,7 +3385,7 @@ function pbCheckNumbers() {
     var line = pbLines[r].line;
     var pbPlayed = pbLines[r].pb;
     (function(lineNums, pbP, idx) {
-      var _ac = new AbortController(); setTimeout(function(){_ac.abort();}, 15000);
+      var _ac = new AbortController(); setTimeout(function(){_ac.abort();}, 45000);
       fetch('/check/powerball', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({drawn:pbDrawn,powerballDrawn:pbPowerballDrawn,line:lineNums,powerballPlayed:pbP,powerPlay:pp}),signal:_ac.signal})
         .then(function(res){return res.json();})
         .then(function(data) {
@@ -3405,7 +3406,7 @@ function pbCheckNumbers() {
           resultEl.innerHTML = html;
           var _b=document.getElementById('pbCheckBtn');if(_b){_b.disabled=false;_b.textContent='Calculate Winnings';}
         })
-        .catch(function(err){resultEl.innerHTML='<div style="color:var(--red);">Error: '+err.message+'</div>'; var _b=document.getElementById('pbCheckBtn');if(_b){_b.disabled=false;_b.textContent='Calculate Winnings';}});
+        .catch(function(err){resultEl.innerHTML='<div style="color:var(--red);">' + checkErrMsg(err) + '</div>'; var _b=document.getElementById('pbCheckBtn');if(_b){_b.disabled=false;_b.textContent='Calculate Winnings';}});
     })(line, pbPlayed, r);
   }
 }
@@ -3679,7 +3680,7 @@ function mmCheckNumbers() {
   var allResults = [], totalWin = 0, pending = allLines.length;
   var _b=document.getElementById('mmCheckBtn');if(_b){_b.disabled=true;_b.textContent='Checking...';}
   allLines.forEach(function(entry, lineIdx) {
-    var _ac = new AbortController(); setTimeout(function(){_ac.abort();}, 15000);
+    var _ac = new AbortController(); setTimeout(function(){_ac.abort();}, 45000);
     fetch('/check/megamillions', { method: 'POST', headers: {'Content-Type':'application/json'},
       body: JSON.stringify({ drawn: mmDrawn, megaballDrawn: mmMegaballDrawn, line: entry.line, megaballPlayed: entry.mb, megaplier: mp }), signal: _ac.signal })
       .then(function(res){return res.json();})
@@ -3704,7 +3705,7 @@ function mmCheckNumbers() {
         resultEl.innerHTML = html;
           var _b = document.getElementById('mmCheckBtn'); if (_b) { _b.disabled = false; _b.textContent = 'Calculate Winnings'; }
       })
-      .catch(function(err){resultEl.innerHTML='<div style="color:var(--red);">Error: '+err.message+'</div>'; var _b = document.getElementById('mmCheckBtn'); if (_b) { _b.disabled = false; _b.textContent = 'Calculate Winnings'; }});
+      .catch(function(err){resultEl.innerHTML='<div style="color:var(--red);">' + checkErrMsg(err) + '</div>'; var _b = document.getElementById('mmCheckBtn'); if (_b) { _b.disabled = false; _b.textContent = 'Calculate Winnings'; }});
   });
 }
 
