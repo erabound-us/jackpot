@@ -4,7 +4,10 @@
 - **Backend**: Node.js + Express 5, single file `server.js` (~3,200 lines)
 - **Frontend**: `public/index.html`, vanilla JS, no framework, no bundler (~4,200 lines)
 - **Hosting**: Fly.io — app `jackpot-ixupbg`, region `iad`, port `8080`, `shared-cpu-1x` 1024MB (~$6.70/mo)
-- **Deploy**: `deploy.ps1` → `git push` + `fly deploy` (Docker via `Dockerfile`) + restarts local PM2
+- **Deploy**: `deploy.ps1` → `git push` + `fly deploy` (Docker via `Dockerfile`) + restarts local PM2. The script no longer runs `git add .`, so stage changed files first. It aborts if the `jackpot_data` volume is missing.
+- **Persistent data**: Fly volume `jackpot_data` at `/data` (`DATA_DIR`). Live draw results survive deploys and restarts. See "Persistent Data Volume".
+- **Monitoring**: `GET /status` + one daily 7:00 AM ET report email to `ALERT_EMAIL` (the only email the site sends). See "Freshness check, `/status` and Daily Morning Report".
+- **24x7 requirement**: the site must run fully unattended. Any change that could stop post-draw scraping (Chromium launch args, scraper regex, schedules) must be verified on Fly afterwards via `/status` or by checking the logs for "appended N new draw(s)".
 - **Node heap**: `--max-old-space-size=768` set in Dockerfile CMD -- all games now use Puppeteer scraping. Chrome full footprint during a scrape is ~490MB total (main + GPU + network + zygote processes). 1024MB machine gives ~534MB headroom. 512MB was tried Nov 2026 but caused memory pressure (6MB free) when a user-triggered fallback scrape ran.
 - **Local dev only**: PM2 (`ecosystem.config.js`) on port 7000; `start_jackpot.ps1` to start
 - **Email**: Resend API — `email.config.json` locally (never commit, never in Docker); on Fly.io set via `fly secrets set EMAIL_API_KEY=re_xxx -a jackpot-ixupbg`
@@ -881,8 +884,35 @@ All fit comfortably within 1024MB machine RAM. Chrome is closed immediately afte
 ## JSON Draw Caches (All Games)
 All games use JSON draw caches — **no PDFs are parsed on Fly.io**. Puppeteer scrapers append new draws after each scheduled refresh.
 
+### Persistent Data Volume (CRITICAL -- added Nov 28 2026)
+- Fly machine root filesystems are **ephemeral**: every deploy AND every machine restart resets them to the Docker image. Before this fix, every deploy replaced live, Puppeteer-appended draws with the older committed JSON ("No draw found for that date" regressions, e.g. JTP 11/27).
+- Fly volume `jackpot_data` (1GB, `iad`, encrypted, daily snapshots kept 5 days) is mounted at `/data` (`[mounts]` in `fly.toml`); `DATA_DIR=/data` is set in `[env]`.
+- `server.js` reads/writes all `*_draws.json` and `jackpot_cache.json` via `DATA_DIR` (defaults to `__dirname` locally, so local dev is unchanged).
+- At startup `seedDataDir()` merges the image copy INTO the volume copy: volume draws are never dropped, image-only draws are added, key = normalized date + drawType, sorted by draw date (not `ts`, some scraped entries have wrong `ts`), EVENING before MIDDAY. Cash Pop: on the same date, the copy with more sessions wins. `jackpot_cache.json`: per game, newer `ts` wins.
+- Consequence: a local **correction** to an existing draw will NOT overwrite the volume copy. To fix a wrong live draw, edit the file on the volume (`fly ssh console -a jackpot-ixupbg`, files in `/data`).
+- `deploy.ps1` aborts if the `jackpot_data` volume is missing. **Never remove `[mounts]` or `DATA_DIR`**, and never point any draw path back at `__dirname`.
+- Only one machine can attach the volume -- keep `fly scale count 1`.
+
+### Freshness check, `/status` and Daily Morning Report (added Nov 28 2026)
+- `getFreshnessStatus()` checks that each game's JSON cache contains its most recent expected draw date: the previous draw day in ET, and after 03:00 ET (post-draw scrapes and the 23:50/00:10 retries have all run by then). Draw days: JTP/MM Tue+Fri, Lotto Wed+Sat, PB Mon+Wed+Sat, F5/Cash Pop/Pick daily.
+- `GET /status` returns `{ ok, stale: [...], games: { game: { latest, expected, stale } } }`. Use it to verify the site is updating, e.g. after a deploy.
+- **Daily morning report (user preference -- the ONLY email the site sends):** `runDailyReport()` emails ONE report per ET calendar day at/after **7:00 AM ET** to the `ALERT_EMAIL` Fly secret (`baysphoton2@gmail.com`) via Resend. It lists every game's status (OK / NOT UPDATED), latest draw date and numbers; the subject says whether any game is not updating. **Do not add separate alert or recovery emails.**
+- It runs every 30 min and records `lastReportDay` in `DATA_DIR/alert_state.json`, so restarts and deploys never send duplicates, and a deploy after 7 AM still sends that day's report. A failed send is retried at most every 2h that same day and is never carried over to the next day.
+- Only sends when `ALERT_EMAIL` is set, so local/PM2 never emails.
+- **Never wire the freshness check into `/health`.** A failing health check makes Fly restart the machine, which doesn't fix scraping and can cause a restart loop.
+- The check catches both failure modes: Chromium not launching, and FL Lottery page-layout changes that make scrapers return nothing.
+
+### Cash Pop scraper -- day boundaries (fixed Nov 28 2026)
+- Bug: each day's chunk was a fixed 6000 chars, so a partial day (scraped before all 5 sessions) picked up sessions from the previous day's article. 11/27/2026 was stored as `9,11,3,14,5` (real: `9,11,12,9,14`). Also, once a date was stored it was never updated, so partial days stayed partial forever.
+- Fix: the chunk now ends at the next different `YYYY-MM-DD-cashpop` marker, and a stored day is replaced when a later scrape finds more sessions.
+
+### `generate_draw_cache.js` (repaired Nov 28 2026)
+- It had been truncated inside `parseLottoX` since at least Nov 20 (every committed copy failed `node --check`). `parseLottoX` was rebuilt to match `parseLottoXHistoryPDF` exactly. All outputs now go through `toYear4()`, so caches are written with 4-digit years.
+- The script **overwrites** the local `*_draws.json` files with PDF data, which can lag the site by a day. Run it only for initial builds or recovery, then compare with the previous files.
+- Known JTP PDF quirk: pdf2json drops pairs of records at page breaks, and which pairs drop changes as the PDF grows. Merge regenerated JTP output with the existing file (union by date) rather than replacing it. The current `jtp_draws.json` is the union of both (421 draws).
+
 ### Architecture
-- **JSON files are committed to the repo** and included in the Docker image — Fly reads JSON at startup (instant, no parse, no OOM risk)
+- **JSON files are committed to the repo** and included in the Docker image as the seed for the `/data` volume (see above) — Fly reads JSON at startup (instant, no parse, no OOM risk)
 - **After each draw**: `_appendXxxDeltasImpl()` scrapes the FL Lottery website via Puppeteer, appends only new draws to the JSON, caps at 500
 - **History is immutable** — older draws never change
 - **All dates stored as 4-digit years** (`MM/DD/YYYY`) — normalized Nov 2026
@@ -1323,9 +1353,19 @@ Each game fetches `/latestdraw/<game>` on page load to auto-populate Check My Nu
 
 ## Backups
 Stable snapshots -> `backups/stable-YYYY-MM-DD/`
-Latest stable: `backups/stable-2026-11-27b`
+Latest stable: `backups/stable-2026-11-28`
 
-What's in the latest backup (stable-2026-11-27b):
+What's in the latest backup (stable-2026-11-28) -- 24x7 autonomy fixes:
+- `server.js` -- (1) `--single-process` removed from Chromium launch args (re-added by the 11/26 deploy, it broke every Puppeteer scrape on Fly). (2) `DATA_DIR` + `seedDataDir()`: draw JSON and `jackpot_cache.json` live on the Fly volume `/data` and survive deploys/restarts, and image draws are merged in at startup. (3) Cash Pop scraper day-boundary fix, plus partial days are completed by later scrapes. (4) `GET /status` freshness endpoint. (5) `runDailyReport()`: one 7:00 AM ET email per day to `ALERT_EMAIL`.
+- `fly.toml` -- `DATA_DIR=/data` + `[mounts] jackpot_data -> /data`. Volume `vol_v8e9wm5gq16ox91v` (1GB, iad, daily snapshots) was created 11/28. Fly secret `ALERT_EMAIL=baysphoton2@gmail.com` was staged.
+- `deploy.ps1` -- aborts if the `jackpot_data` volume is missing (the `git add .` line was removed earlier by the user, so stage files before deploying).
+- `public/index.html` -- all 7 Check My Numbers fetches use a 45s timeout (was 15s), and `checkErrMsg()` shows "server is busy" instead of "signal is aborted without reason".
+- `generate_draw_cache.js` -- repaired (it was truncated in `parseLottoX`), and writes 4-digit years.
+- JSON caches as of 11/28 night: JTP 11/27 (421 draws, PDF page-break gaps filled), MM 11/27, F5 11/27 Evening (ts order fixed), CP 11/27 (corrected to `9,11,12,9,14`), Pick 2-5 11/27 Evening (corrupt `{"test":1}` entry removed from pick5), LX 11/25, PB 11/25.
+
+Previous stable: `backups/stable-2026-11-27b`
+
+What's in backup stable-2026-11-27b:
 - `server.js` -- Scraper staleness fix: all 7 scrapers (`_appendXxxDeltasImpl` for JTP, LX, F5, CP, PB, MM, Pick) changed from 1-day to 7-day lookback window (`newestTs - 7 * 86400000`). Root cause: 1-day guard permanently skipped any date the scraper missed on first attempt. CP scraper also fixed to store partial days (any session count > 0, not just complete 5-session days). `/draws/cashpop/available` stale-check added (prepends today if past 7:34 AM ET). Deployed as version 188.
 - All JSON caches current as of 2026-11-27: JTP 11/24, LX 11/25, F5 11/27 Midday, CP 11/27, PB 11/25, MM 11/24 (draw tonight), Pick 11/26 Evening.
 
@@ -1347,12 +1387,7 @@ What's in stable-2026-11-25h:
 
 Previous stable: `backups/stable-2026-11-25g`
 
-**CRITICAL -- sync caches before deploy**: After any deploy, the Docker image carries the committed JSON caches. If the live server has newer draws (appended post-draw), they are lost on redeploy. Before deploying, run:
-```js
-// Fetch /latestdraw/* from live server and prepend to local JSON if newer
-node sync_caches.js  // or manually check /latestdraw/powerball etc.
-```
-This prevents the "No draw found" regression where a date was in the live cache but not the committed JSON.
+**SUPERSEDED (Nov 28 2026) -- deploys no longer wipe live draws.** The old manual "sync caches before deploy" step (`sync_caches.js`, which never existed) was replaced by a persistent Fly volume. See "Persistent Data Volume" under JSON Draw Caches.
 
 What's in the latest backup:
 - `server.js` -- (1) 2-digit year parser fix: all parsers now use `yy > 50 ? yy += 1900 : yy += 2000` instead of flat `yy += 2000`. Fantasy 5 and Lotto X PDFs contain 1990s draws (e.g. `12/31/99` = 1999) that were being parsed as 2099, filling the 500-draw cap with phantom future dates and pushing all real draws out. (2) Fantasy 5 `_appendFantasy5DeltasImpl` redundant `> 2000-01-01` filter removed (parser now handles it). (3) PM2 startup fix: `start_jackpot.ps1` no longer calls `pm2 kill` (which caused EPERM on dead daemon); instead directly wipes socket files and kills node processes.
@@ -1461,7 +1496,7 @@ res.status(404).json({ error: 'No draw found for that date.', resultsUrl: FL_RES
 ### Puppeteer setup
 - Package: `puppeteer` (full, not `puppeteer-core`) — bundles its own Chrome locally
 - Dockerfile: `node:22-slim` + `apt-get install chromium`; env var `PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium`
-- Launch args: `--no-sandbox --disable-setuid-sandbox --disable-dev-shm-usage --disable-gpu --disable-software-rasterizer --disable-extensions --no-first-run` — **do NOT add `--single-process` or `--no-zygote`** as these prevent JS from executing in the renderer, breaking the FL Lottery SPA
+- Launch args: `--no-sandbox --disable-setuid-sandbox --disable-dev-shm-usage --disable-gpu --disable-software-rasterizer --disable-extensions --no-first-run` — **do NOT add `--single-process` or `--no-zygote`** as these prevent JS from executing in the renderer, breaking the FL Lottery SPA. **Regression Nov 26 2026**: the 11/26 deploy (commit 4343e2f) re-added `--single-process`; every scrape on Fly then failed with "Timed out after 30000 ms while waiting for the WS endpoint URL", each attempt pinned the shared CPU, health checks failed, and no draws updated from 11/26 on. Removed Nov 28 2026. After any change to launch args, verify on Fly that a scrape logs "appended N new draw(s)".
 - **`getBrowser()` launches Chrome fresh each time** — `_browser` is set to null after each scrape via `closeBrowser()`
 - **`closeBrowser()`** — called after every successful scrape to free memory immediately. Critical on 1GB — Chrome must not stay resident between requests.
 - Both `scrapeFlDraws` and `getAvailableDates` use a **2-attempt retry loop** — on first failure, reset `_browser = null` then retry

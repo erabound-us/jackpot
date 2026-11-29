@@ -5,8 +5,20 @@
 Browser → jackpot.allaml.ai → Fly.io (Docker, node server.js, port 8080)
 ```
 - Hosted on Fly.io, app name `jackpot-ixupbg`, region `iad`
-- Docker image built from `Dockerfile` (node:22-alpine)
-- PDFs downloaded at runtime on first `/analyze` call each day — not baked into image
+- Docker image built from `Dockerfile` (node:22-slim + Chromium for Puppeteer)
+- Draw results come from post-draw Puppeteer scrapes of floridalottery.com. They're stored as JSON on the persistent volume (see below).
+
+## Persistent data volume (added Nov 28 2026)
+- Volume `jackpot_data` (1GB, iad, encrypted, daily snapshots kept 5 days) is mounted at `/data`. `DATA_DIR=/data` is set in `fly.toml`.
+- Without it, every deploy or restart reset the live draw results to the committed JSON files.
+- At startup the server merges the JSON shipped in the image INTO `/data`: nothing on the volume is dropped, and newer draws from the image are added.
+- To **correct** a wrong live draw, edit the file in `/data` (`fly ssh console -a jackpot-ixupbg`). A deploy won't overwrite an existing draw.
+- `deploy.ps1` stops if the volume is missing. Recreate it with: `fly volumes create jackpot_data -r iad -s 1 -a jackpot-ixupbg`
+- Keep exactly 1 machine (a volume attaches to one machine).
+
+## Monitoring (added Nov 28 2026)
+- `https://jackpot.allaml.ai/status` shows, for each game, the latest draw stored vs the draw expected.
+- A daily report email at 7:00 AM ET goes to the `ALERT_EMAIL` secret (`baysphoton2@gmail.com`). It's the only email the site sends: at most one per day, and the subject says whether any game is not updating.
 - No cloudflared tunnel in production (previous architecture, now obsolete)
 
 ---
@@ -18,7 +30,9 @@ cd C:\Jackpot
 .\deploy.ps1
 ```
 
-This runs `git push` then `fly deploy` and scales to 1 machine. Done.
+This checks that the `jackpot_data` volume exists, runs `git commit` + `git push` on whatever is **staged** (the script does not `git add`, so stage your changes first), then runs `fly deploy` and scales to 1 machine.
+
+After deploying, check `https://jackpot.allaml.ai/status`. After the next draw, confirm the game updated.
 
 ---
 
@@ -29,6 +43,7 @@ This runs `git push` then `fly deploy` and scales to 1 machine. Done.
 ```powershell
 fly secrets set EMAIL_API_KEY=re_xxxxxxxxxxxxxxxxxxxx -a jackpot-ixupbg
 fly secrets set EMAIL_FROM="Florida Jackpot Analyzer <noreply@allaml.ai>" -a jackpot-ixupbg
+fly secrets set ALERT_EMAIL=baysphoton2@gmail.com -a jackpot-ixupbg   # daily 7 AM ET report recipient
 ```
 
 No redeploy needed — Fly restarts the machine automatically when secrets are updated.
@@ -84,4 +99,5 @@ Amazon Q prompts: `@jackpot-wiki` | `@jackpot-context`
 Steering rules: `.amazonq/rules/project.md`
 
 ## Backups
-Stable snapshots: `backups/stable-YYYY-MM-DD/`
+Stable snapshots: `backups/stable-YYYY-MM-DD/`. The latest is listed in `.amazonq/rules/project.md` under "Backups".
+Live data is also covered by Fly's daily volume snapshots: `fly volumes snapshots list vol_v8e9wm5gq16ox91v -a jackpot-ixupbg`.

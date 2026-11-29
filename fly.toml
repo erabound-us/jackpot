@@ -6,6 +6,12 @@ primary_region = "iad"
 [env]
   NODE_ENV = "production"
   PORT = "8080"
+  DATA_DIR = "/data"
+# Persistent volume: draw results fetched by the server survive deploys/restarts.
+# server.js merges draws shipped in the image into /data at startup.
+[mounts]
+  source = "jackpot_data"
+  destination = "/data"
 
 [http_service]
   internal_port = 8080

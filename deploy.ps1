@@ -2,10 +2,18 @@
 
 Write-Host ""
 Write-Host " Pushing to GitHub..." -ForegroundColor Cyan
-git add .
 git commit -m "Deploy $(Get-Date -Format 'yyyy-MM-dd HH:mm')" 2>$null
 git push
 if ($LASTEXITCODE -ne 0) { Write-Host " Git push failed." -ForegroundColor Red; exit 1 }
+
+Write-Host ""
+Write-Host " Checking persistent data volume..." -ForegroundColor Cyan
+$vols = fly volumes list -a jackpot-ixupbg --json 2>$null | ConvertFrom-Json
+if (-not ($vols | Where-Object { $_.name -eq "jackpot_data" })) {
+    Write-Host " Volume 'jackpot_data' not found. Draw results would be lost on deploy." -ForegroundColor Red
+    Write-Host " Create it once with: fly volumes create jackpot_data -r iad -s 1 -a jackpot-ixupbg" -ForegroundColor Yellow
+    exit 1
+}
 
 Write-Host ""
 Write-Host " Deploying to Fly.io..." -ForegroundColor Cyan

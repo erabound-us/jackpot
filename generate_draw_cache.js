@@ -66,8 +66,23 @@ function parseLottoX(text) {
       if (numbers.length === 6) {
         const p = date.split('/');
         let yy = parseInt(p[2]); if (yy < 100) yy += (yy > 50 ? 1900 : 2000);
+        const ts = new Date(yy, parseInt(p[0]) - 1, parseInt(p[1])).getTime();
+        draws.push({ date, numbers, ts });
+      }
+    }
+  }
+  draws.sort((a, b) => b.ts - a.ts);
+  return draws.filter(d => d.ts <= Date.now());
 }
-
+// All JSON caches store 4-digit years (MM/DD/YYYY) -- see project.md
+function toYear4(draws) {
+  return draws.map(d => {
+    const p = String(d.date).split('/');
+    if (p.length !== 3 || p[2].length !== 2) return d;
+    const yy = parseInt(p[2]);
+    return Object.assign({}, d, { date: p[0] + '/' + p[1] + '/' + (yy > 50 ? 1900 + yy : 2000 + yy) });
+  });
+}
 function parseFantasy5(text) {
   const draws = [];
   const re = /(\d{1,2}\/\d{1,2}\/\d{2,4})\s+(MIDDAY|EVENING)\s+(\d{1,2})\s+(\d{1,2})\s+(\d{1,2})\s+(\d{1,2})\s+(\d{1,2})/gi;
@@ -95,25 +110,25 @@ async function main() {
   console.log('Generating JTP draw cache...');
   const jtpText = await extractPDFText(path.join(__dirname, 'jtp.pdf'));
   const jtpDraws = parseJtp(jtpText);
-  fs.writeFileSync(path.join(__dirname, 'jtp_draws.json'), JSON.stringify(jtpDraws.slice(0, 500), null, 2));
+  fs.writeFileSync(path.join(__dirname, 'jtp_draws.json'), JSON.stringify(toYear4(jtpDraws.slice(0, 500)), null, 2));
   console.log(`  Wrote ${Math.min(jtpDraws.length, 500)} draws (of ${jtpDraws.length} total) -> jtp_draws.json (latest: ${jtpDraws[0].date})`);
 
   console.log('Generating Cash Pop draw cache...');
   const cpText = await extractPDFText(path.join(__dirname, 'cash-pop_winning-numbers-history.pdf'));
   const cpDraws = parseCashPop(cpText);
-  fs.writeFileSync(path.join(__dirname, 'cashpop_draws.json'), JSON.stringify(cpDraws.slice(0, 500), null, 2));
+  fs.writeFileSync(path.join(__dirname, 'cashpop_draws.json'), JSON.stringify(toYear4(cpDraws.slice(0, 500)), null, 2));
   console.log(`  Wrote ${Math.min(cpDraws.length, 500)} draws (of ${cpDraws.length} total) -> cashpop_draws.json (latest: ${cpDraws[0].date})`);
 
   console.log('Generating Lotto X draw cache...');
   const lxText = await extractPDFText(path.join(__dirname, 'lotto_winning-numbers-history.pdf'));
   const lxDraws = parseLottoX(lxText);
-  fs.writeFileSync(path.join(__dirname, 'lottox_draws.json'), JSON.stringify(lxDraws.slice(0, 500), null, 2));
+  fs.writeFileSync(path.join(__dirname, 'lottox_draws.json'), JSON.stringify(toYear4(lxDraws.slice(0, 500)), null, 2));
   console.log(`  Wrote ${Math.min(lxDraws.length, 500)} draws (of ${lxDraws.length} total) -> lottox_draws.json (latest: ${lxDraws[0].date})`);
 
   console.log('Generating Fantasy 5 draw cache...');
   const f5Text = await extractPDFText(path.join(__dirname, 'fantasy5_winning-numbers-history.pdf'));
   const f5Draws = parseFantasy5(f5Text);
-  fs.writeFileSync(path.join(__dirname, 'fantasy5_draws.json'), JSON.stringify(f5Draws.slice(0, 500), null, 2));
+  fs.writeFileSync(path.join(__dirname, 'fantasy5_draws.json'), JSON.stringify(toYear4(f5Draws.slice(0, 500)), null, 2));
   console.log(`  Wrote ${Math.min(f5Draws.length, 500)} draws (of ${f5Draws.length} total) -> fantasy5_draws.json (latest: ${f5Draws[0].date} ${f5Draws[0].drawType})`);
 
   // Pick games -- extract parser from server.js to guarantee exact match
@@ -128,7 +143,7 @@ async function main() {
     console.log('Generating ' + game + ' cache...');
     const text = await extractPDFText(pdfPath);
     const draws = parsePickHistoryPDF(text, numDigits);
-    fs.writeFileSync(path.join(__dirname, game + '_draws.json'), JSON.stringify(draws.slice(0, 500), null, 2));
+    fs.writeFileSync(path.join(__dirname, game + '_draws.json'), JSON.stringify(toYear4(draws.slice(0, 500)), null, 2));
     console.log('  Wrote ' + Math.min(draws.length, 500) + ' draws -> ' + game + '_draws.json (latest: ' + (draws[0] ? draws[0].date + ' ' + draws[0].drawType : 'none') + ')');
   }
 
@@ -151,7 +166,7 @@ async function main() {
     pbDraws.push({ date, numbers: white, powerball: pb, ts });
   }
   pbDraws.sort((a, b) => b.ts - a.ts);
-  fs.writeFileSync(path.join(__dirname, 'powerball_draws.json'), JSON.stringify(pbDraws.slice(0, 500), null, 2));
+  fs.writeFileSync(path.join(__dirname, 'powerball_draws.json'), JSON.stringify(toYear4(pbDraws.slice(0, 500)), null, 2));
   console.log(`  Wrote ${Math.min(pbDraws.length, 500)} draws (of ${pbDraws.length} total) -> powerball_draws.json (latest: ${pbDraws[0] ? pbDraws[0].date : 'none'})`);
 
   console.log('Done.');

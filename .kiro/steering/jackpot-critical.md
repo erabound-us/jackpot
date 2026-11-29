@@ -1,0 +1,38 @@
+---
+inclusion: always
+---
+# Jackpot Analyzer: critical operating rules
+
+The full project reference is `.amazonq/rules/project.md` (about 140 KB, so it isn't auto-included). Read the relevant section before changing scrapers, deploy, data files or email. The rules below are the ones whose violation has caused outages.
+
+## The site must run fully unattended, 24x7
+- Live site: https://jackpot.allaml.ai (Fly.io app `jackpot-ixupbg`, 1 machine, region `iad`).
+- New draw results arrive ONLY through post-draw Puppeteer scrapes of floridalottery.com running on Fly. If scraping breaks, the site silently goes stale.
+- After any change that could affect scraping (Chromium launch args, scraper regex/HTML parsing, refresh schedules, Dockerfile), verify on Fly that updates still work: `https://jackpot.allaml.ai/status` shows `"ok": true` after the next draws, or the Fly logs show `appended N new draw(s)`.
+
+## Chromium launch args
+- NEVER add `--single-process` or `--no-zygote`. The 11/26/2026 deploy re-added `--single-process`, and every scrape on Fly failed ("Timed out ... waiting for the WS endpoint URL") until 11/28.
+
+## Persistent data (Fly volume)
+- Draw JSON files and `jackpot_cache.json` live on volume `jackpot_data` mounted at `/data` (`DATA_DIR`). The Fly root filesystem resets on every deploy and restart.
+- Never remove `[mounts]` or `DATA_DIR` from `fly.toml`, and never point a draw-file path back at `__dirname`.
+- At startup `seedDataDir()` merges the JSON in the image INTO `/data`. Nothing on the volume is dropped, and existing draws are NOT overwritten. To correct a wrong live draw, edit it in `/data` via `fly ssh console`.
+- Keep exactly 1 machine (a volume attaches to one machine).
+
+## Email: one daily report only
+- `runDailyReport()` sends ONE email per day at 7:00 AM ET to the `ALERT_EMAIL` secret (baysphoton2@gmail.com). This is the user's explicit preference. Do NOT add separate alert, recovery or per-event emails.
+- Never tie freshness checks to `/health`. A failing health check makes Fly restart the machine, which causes a restart loop and doesn't fix scraping.
+
+## Deploying
+- `.\deploy.ps1` commits whatever is STAGED (it does not run `git add`), checks the volume exists, then runs `fly deploy`. Stage changed files first.
+- Do not run `fly deploy` from an agent without the user's go-ahead.
+
+## Data rules
+- All dates use 4-digit years (`MM/DD/YYYY`). Twice-daily games use `drawType` `MIDDAY`/`EVENING`.
+- `generate_draw_cache.js` overwrites local JSON from PDFs, which can lag the site by a day. For JTP, merge (union by date) rather than replace, because pdf2json drops records at page breaks.
+- Back up before changing data files: `backups/stable-YYYY-MM-DD[x]/`, and record what's in each backup in the project.md "Backups" section.
+
+## Tooling notes
+- Never run `fly logs` without `--no-tail` in an agent call. It never exits.
+- Patch `server.js` with exact-string replacements, then run `node --check server.js`.
+- `public/index.html` must stay UTF-8.

@@ -10,6 +10,62 @@ const nodemailer = require('nodemailer');
 const puppeteer = require('puppeteer');
 
 const app = express();
+// -- Persistent data directory ------------------------------------------------
+// On Fly.io, DATA_DIR points at a mounted volume so draw results fetched by the
+// server survive deploys and restarts. Locally DATA_DIR defaults to __dirname.
+// At startup, draws shipped in the image are merged INTO the volume copy:
+// nothing already on the volume is dropped; newer draws from the image are added.
+const DATA_DIR = process.env.DATA_DIR || __dirname;
+const DRAW_FILES = ['jtp','cashpop','lottox','fantasy5','pick2','pick3','pick4','pick5','powerball','megamillions'].map(g => g + '_draws.json');
+function _drawKey(d) {
+  const p = String(d.date || '').split('/');
+  let y = p[2] || ''; if (y.length === 2) y = '20' + y;
+  return parseInt(p[0]) + '/' + parseInt(p[1]) + '/' + y + '|' + (d.drawType || '');
+}
+function mergeDrawArrays(vol, img) {
+  const byKey = new Map();
+  for (const d of vol) if (d && d.date) byKey.set(_drawKey(d), d);
+  for (const d of img) {
+    if (!d || !d.date) continue;
+    const k = _drawKey(d), cur = byKey.get(k);
+    // Cash Pop stores partial days; keep whichever copy has more sessions
+    if (!cur || (Array.isArray(d.numbers) && Array.isArray(cur.numbers) && d.numbers.length > cur.numbers.length)) byKey.set(k, d);
+  }
+  const cap = Math.max(500, vol.length, img.length);
+  // Sort by the draw date itself (some scraped entries carry inaccurate ts), EVENING before MIDDAY
+  const dayNum = d => { const p = _drawKey(d).split('|')[0].split('/'); return Date.UTC(+p[2], +p[0] - 1, +p[1]); };
+  return [...byKey.values()]
+    .sort((a, b) => (dayNum(b) - dayNum(a)) || ((b.drawType === 'EVENING') - (a.drawType === 'EVENING')))
+    .slice(0, cap);
+}
+function seedDataDir() {
+  if (path.resolve(DATA_DIR) === path.resolve(__dirname)) return;
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  for (const f of DRAW_FILES) {
+    const img = path.join(__dirname, f), vol = path.join(DATA_DIR, f);
+    try {
+      if (!fs.existsSync(img)) continue;
+      if (!fs.existsSync(vol)) { fs.copyFileSync(img, vol); console.log('DATA_DIR: seeded ' + f); continue; }
+      const v = JSON.parse(fs.readFileSync(vol, 'utf8')), i = JSON.parse(fs.readFileSync(img, 'utf8'));
+      const merged = mergeDrawArrays(v, i);
+      const added = merged.length - v.filter(d => d && d.date).length;
+      const tmp = vol + '.tmp';
+      fs.writeFileSync(tmp, JSON.stringify(merged, null, 2)); fs.renameSync(tmp, vol);
+      console.log('DATA_DIR: ' + f + ' merged (' + v.length + ' on volume, ' + i.length + ' in image, ' + merged.length + ' after merge)');
+    } catch (e) { console.error('DATA_DIR: failed to merge ' + f + ' (volume copy left as-is): ' + e.message); }
+  }
+  // Jackpot amounts: per game, keep whichever entry is newer
+  const jc = 'jackpot_cache.json', ji = path.join(__dirname, jc), jv = path.join(DATA_DIR, jc);
+  try {
+    if (fs.existsSync(ji) && !fs.existsSync(jv)) fs.copyFileSync(ji, jv);
+    else if (fs.existsSync(ji)) {
+      const v = JSON.parse(fs.readFileSync(jv, 'utf8')), i = JSON.parse(fs.readFileSync(ji, 'utf8'));
+      for (const k of Object.keys(i)) if (!v[k] || (i[k] && (i[k].ts || 0) > (v[k].ts || 0))) v[k] = i[k];
+      fs.writeFileSync(jv, JSON.stringify(v));
+    }
+  } catch (e) { console.error('DATA_DIR: failed to merge ' + jc + ': ' + e.message); }
+}
+seedDataDir();
 
 // ── Rate limiting (protects public endpoint) ─────────────────────────────────────────────────────
 
@@ -1190,7 +1246,7 @@ function generateLottoXLines(freq, draws, count = 6, seenLines = new Set()) {
 
 // JSON draw cache -- replaces PDF text cache for large PDFs
 // Reads from committed JSON file (instant), appends deltas after each refresh
-const JSON_PATH_LX = path.join(__dirname, 'lottox_draws.json');
+const JSON_PATH_LX = path.join(DATA_DIR, 'lottox_draws.json');
 let lxDrawsCache = null;
 let lxLastPdfMtime = null;
 let _lxDeltaPromise = null;
@@ -1866,7 +1922,7 @@ function generateFantasy5Lines(freq, draws, count = 6, seenLines = new Set()) {
   return lines.slice(0, count);
 }
 
-const JSON_PATH_F5 = path.join(__dirname, 'fantasy5_draws.json');
+const JSON_PATH_F5 = path.join(DATA_DIR, 'fantasy5_draws.json');
 let f5DrawsCache = null;
 let f5LastPdfMtime = null;
 let _f5DeltaPromise = null;
@@ -2078,7 +2134,7 @@ const _scrapeInFlight = {}; // key -> Promise, deduplicates concurrent scrapes f
 let _scrapeGlobalLock = Promise.resolve(); // ensures only one Chrome instance runs at a time
 async function getBrowser() {
   if (!_browser || !_browser.connected) {
-    _browser = await puppeteer.launch({ headless: 'new', args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--disable-gpu', '--disable-software-rasterizer', '--disable-extensions', '--no-first-run', '--single-process'], executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || undefined });
+    _browser = await puppeteer.launch({ headless: 'new', args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--disable-gpu', '--disable-software-rasterizer', '--disable-extensions', '--no-first-run'], /* NEVER add --single-process or --no-zygote: Chromium fails to launch on Fly (see project.md) */ executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || undefined });
   }
   return _browser;
 }
@@ -2729,15 +2785,15 @@ function getBoxWays(digits) {
 }
 
 // JSON draw caches for JTP and Cash Pop -- no PDF parsing on Fly (same pattern as LX/F5)
-const JTP_DRAWS_PATH = path.join(__dirname, 'jtp_draws.json');
-const CP_DRAWS_PATH  = path.join(__dirname, 'cashpop_draws.json');
-const PB_DRAWS_PATH  = path.join(__dirname, 'powerball_draws.json');
-const MM_DRAWS_PATH  = path.join(__dirname, 'megamillions_draws.json');
+const JTP_DRAWS_PATH = path.join(DATA_DIR, 'jtp_draws.json');
+const CP_DRAWS_PATH  = path.join(DATA_DIR, 'cashpop_draws.json');
+const PB_DRAWS_PATH  = path.join(DATA_DIR, 'powerball_draws.json');
+const MM_DRAWS_PATH  = path.join(DATA_DIR, 'megamillions_draws.json');
 const PICK_DRAWS_PATHS = {
-  pick2: path.join(__dirname, 'pick2_draws.json'),
-  pick3: path.join(__dirname, 'pick3_draws.json'),
-  pick4: path.join(__dirname, 'pick4_draws.json'),
-  pick5: path.join(__dirname, 'pick5_draws.json'),
+  pick2: path.join(DATA_DIR, 'pick2_draws.json'),
+  pick3: path.join(DATA_DIR, 'pick3_draws.json'),
+  pick4: path.join(DATA_DIR, 'pick4_draws.json'),
+  pick5: path.join(DATA_DIR, 'pick5_draws.json'),
 };
 let pickDrawsCache = { pick2: null, pick3: null, pick4: null, pick5: null };
 
@@ -2745,7 +2801,7 @@ function getPickDraws(game) {
   if (!pickDrawsCache[game]) pickDrawsCache[game] = JSON.parse(fs.readFileSync(PICK_DRAWS_PATHS[game], 'utf8'));
   return pickDrawsCache[game];
 }
-const JACKPOT_CACHE_PATH = path.join(__dirname, 'jackpot_cache.json');
+const JACKPOT_CACHE_PATH = path.join(DATA_DIR, 'jackpot_cache.json');
 let jtpDrawsCache = null;
 let cpDrawsCache  = null;
 let pbDrawsCache  = null;
@@ -2871,25 +2927,37 @@ async function _appendCpDeltasImpl() {
     const [y, mo, day] = isoDate.split('-');
     const ts = new Date(parseInt(y), parseInt(mo) - 1, parseInt(day)).getTime();
     if (ts < newestTs - 7 * 86400000) continue;
-    if (existingKeys.has(isoDate)) continue;
     const articleIdx = html.indexOf(isoDate + '-cashpop');
     if (articleIdx === -1) continue;
-    const chunk = html.slice(articleIdx, articleIdx + 6000);
+    // Bound the chunk at the next different date's article so a partial day never
+    // picks up sessions from the previous day (caused bad 11/27/2026 entry)
+    let chunkEnd = articleIdx + 6000;
+    const nextRe = /([0-9]{4}-[0-9]{2}-[0-9]{2})-cashpop/g;
+    nextRe.lastIndex = articleIdx + isoDate.length;
+    let nm2;
+    while ((nm2 = nextRe.exec(html)) !== null) { if (nm2[1] !== isoDate) { chunkEnd = Math.min(chunkEnd, nm2.index); break; } }
+    const chunk = html.slice(articleIdx, chunkEnd);
     const sessionRe = /class="text-xs[^"]*"[^>]*>([^<]+)<\/div><span class="game-numbers__number[^"]*">([0-9]+)<\/span>/g;
     const sessions = []; let sm;
     while ((sm = sessionRe.exec(chunk)) !== null) {
       const name = sm[1].trim();
       if (SESSION_NAMES.includes(name)) sessions.push(parseInt(sm[2]));
     }
-    // Store any day with at least 1 session (partial days included)
-    if (sessions.length > 0) {
+    // Store any day with at least 1 session (partial days included).
+    // A day already stored is replaced only when this scrape found MORE sessions (completes partial days).
+    if (sessions.length > 0 && sessions.length <= 5) {
+      if (existingKeys.has(isoDate)) {
+        const cur = existing.find(d => { const p = d.date.split('/'); let yr = p[2]; if (yr.length === 2) yr = '20' + yr; return yr + '-' + p[0].padStart(2,'0') + '-' + p[1].padStart(2,'0') === isoDate; });
+        if (!cur || cur.numbers.length >= sessions.length) continue;
+      }
       const mmddyyyy = mo + '/' + day + '/' + y;
       newDraws.push({ date: mmddyyyy, numbers: sessions, ts });
     }
   }
   if (!newDraws.length) { console.log('CP: no new draws found via Puppeteer.'); return; }
   newDraws.sort((a, b) => b.ts - a.ts);
-  const merged = newDraws.concat(existing).slice(0, 500);
+  const replaced = new Set(newDraws.map(d => d.date));
+  const merged = newDraws.concat(existing.filter(d => !replaced.has(d.date))).slice(0, 500);
   cpDrawsCache = merged;
   fs.writeFileSync(CP_DRAWS_PATH, JSON.stringify(merged, null, 2));
   console.log('CP: appended ' + newDraws.length + ' new draw(s) via Puppeteer. Total: ' + merged.length);
@@ -4279,5 +4347,102 @@ function rotateLogs() {
 }
 rotateLogs();
 setInterval(rotateLogs, 24 * 60 * 60 * 1000);
+
+// ── Freshness watchdog ─────────────────────────────────────────────────────────
+// Every 30 min, checks that each game's JSON cache contains its most recent expected
+// draw date. A game is STALE when the previous draw day (ET) is missing after 03:00 ET
+// (post-draw scrapes + 23:50/00:10 retries have all had their chance by then).
+// Catches both Chrome launch failures and FL Lottery page-layout changes.
+// Results are reported by email once per morning (runDailyReport) when ALERT_EMAIL is set.
+// NOTE: never tie this to /health -- a failing health check makes Fly restart the
+// machine, which does not fix scraping and can cause a restart loop.
+const WATCH_GAMES = {
+  jtp: [2, 5], megamillions: [2, 5], lottox: [3, 6], powerball: [1, 3, 6],
+  fantasy5: null, cashpop: null, pick2: null, pick3: null, pick4: null, pick5: null,
+};
+const ALERT_STATE_PATH = path.join(DATA_DIR, 'alert_state.json');
+function _etNow() {
+  const parts = {};
+  new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', hourCycle: 'h23' })
+    .formatToParts(new Date()).forEach(p => { parts[p.type] = p.value; });
+  return { day: Date.UTC(+parts.year, +parts.month - 1, +parts.day) / 86400000, hour: +parts.hour };
+}
+function _dayNumFromDate(s) {
+  const p = String(s).split('/'); if (p.length !== 3) return NaN;
+  let y = parseInt(p[2]); if (y < 100) y += (y > 50 ? 1900 : 2000);
+  return Date.UTC(y, parseInt(p[0]) - 1, parseInt(p[1])) / 86400000;
+}
+const _fmtDay = n => { const d = new Date(n * 86400000); return (d.getUTCMonth() + 1) + '/' + d.getUTCDate() + '/' + d.getUTCFullYear(); };
+function getFreshnessStatus() {
+  const et = _etNow();
+  const start = et.day - (et.hour < 3 ? 2 : 1);
+  const out = {};
+  for (const [g, days] of Object.entries(WATCH_GAMES)) {
+    let expected = start;
+    for (let i = 0; i < 7 && days && !days.includes(new Date(expected * 86400000).getUTCDay()); i++) expected--;
+    let latest = NaN;
+    try {
+      const draws = JSON.parse(fs.readFileSync(path.join(DATA_DIR, g + '_draws.json'), 'utf8'));
+      latest = Math.max(...draws.slice(0, 10).map(d => _dayNumFromDate(d.date)).filter(n => !isNaN(n)));
+    } catch (e) {}
+    out[g] = { latest: isFinite(latest) ? _fmtDay(latest) : null, expected: _fmtDay(expected), stale: !isFinite(latest) || latest < expected };
+  }
+  return out;
+}
+app.get('/status', (req, res) => {
+  const games = getFreshnessStatus();
+  const stale = Object.keys(games).filter(g => games[g].stale);
+  res.json({ ok: stale.length === 0, stale, games, checkedAt: new Date().toISOString() });
+});
+// Daily morning report (user preference: ONE email per day, no separate alerts).
+// Sent once per ET calendar day at/after REPORT_HOUR_ET. The check runs every 30 min,
+// so a restart or deploy after 7 AM still sends that day's report exactly once.
+// A failed send is retried at most every 2h, and never carried over to the next day.
+const REPORT_HOUR_ET = 7, REPORT_RETRY_GAP = 2 * 3600 * 1000;
+function _latestDraws(g) {
+  try {
+    const draws = JSON.parse(fs.readFileSync(path.join(DATA_DIR, g + '_draws.json'), 'utf8'));
+    const top = _dayNumFromDate(draws[0].date);
+    return draws.slice(0, 2).filter(d => _dayNumFromDate(d.date) === top);
+  } catch (e) { return []; }
+}
+function _fmtDraw(d) {
+  const nums = (d.numbers || d.digits || []).join(d.digits ? '' : '-');
+  const extra = d.powerball ? ' PB ' + d.powerball : d.megaball ? ' MB ' + d.megaball : d.fireball != null ? ' FB ' + d.fireball : '';
+  return (d.drawType ? d.drawType.charAt(0) + d.drawType.slice(1).toLowerCase() + ' ' : '') + nums + extra;
+}
+async function runDailyReport() {
+  const et = _etNow();
+  if (et.hour < REPORT_HOUR_ET) return;
+  let state = { lastReportDay: 0, lastAttempt: 0 };
+  try { state = Object.assign(state, JSON.parse(fs.readFileSync(ALERT_STATE_PATH, 'utf8'))); } catch (e) {}
+  if (state.lastReportDay === et.day) return;
+  if (Date.now() - state.lastAttempt < REPORT_RETRY_GAP) return;
+  const to = process.env.ALERT_EMAIL, cfg = getEmailConfig();
+  if (!to || !cfg || !cfg.apiKey) return; // not configured (local dev): silently skip
+  let status;
+  try { status = getFreshnessStatus(); } catch (e) { console.error('Daily report: status failed: ' + e.message); return; }
+  const stale = Object.keys(status).filter(g => status[g].stale);
+  const NAMES = { jtp: 'Jackpot Triple Play', megamillions: 'Mega Millions', lottox: 'Lotto', powerball: 'Powerball', fantasy5: 'Fantasy 5', cashpop: 'Cash Pop', pick2: 'Pick 2', pick3: 'Pick 3', pick4: 'Pick 4', pick5: 'Pick 5' };
+  const lines = Object.entries(status).map(([g, st]) => {
+    const draws = _latestDraws(g).map(_fmtDraw).join(' / ');
+    return (st.stale ? 'NOT UPDATED  ' : 'OK           ') + (NAMES[g] || g).padEnd(20) + (st.latest || 'none') + (draws ? '   ' + draws : '') + (st.stale ? '   (expected ' + st.expected + ')' : '');
+  });
+  const subject = stale.length
+    ? 'Jackpot Analyzer daily report: ' + stale.length + ' game(s) NOT updating (' + stale.map(g => NAMES[g] || g).join(', ') + ')'
+    : 'Jackpot Analyzer daily report: all games up to date';
+  const text = (stale.length
+    ? 'Some games are missing their latest draw. Post-draw scraping (Puppeteer/Chromium) is likely failing, or the FL Lottery page layout changed. Check the Fly.io dashboard logs for "Puppeteer attempt" errors.\n\n'
+    : 'All games have their latest expected draw.\n\n') + lines.join('\n') + '\n\nLive status: https://jackpot.allaml.ai/status\nThis is the only email the site sends: one report per morning.';
+  state.lastAttempt = Date.now();
+  try {
+    await sendViaResend(cfg, to, subject, text);
+    state.lastReportDay = et.day;
+    console.log('Daily report sent to ' + to + (stale.length ? ' (stale: ' + stale.join(', ') + ')' : ''));
+  } catch (e) { console.error('Daily report email failed (retry in 2h): ' + e.message); }
+  try { fs.writeFileSync(ALERT_STATE_PATH, JSON.stringify(state)); } catch (e) {}
+}
+setTimeout(runDailyReport, 5 * 60 * 1000);
+setInterval(runDailyReport, 30 * 60 * 1000);
 
 start().catch(err => { console.error(err); process.exit(1); });
