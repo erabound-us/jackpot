@@ -38,6 +38,14 @@ function mergeDrawArrays(vol, img) {
     .sort((a, b) => (dayNum(b) - dayNum(a)) || ((b.drawType === 'EVENING') - (a.drawType === 'EVENING')))
     .slice(0, cap);
 }
+// Timezone-independent draw-day timestamp (05:00 UTC = midnight ET in winter). Scrapers used
+// new Date(y, m, d), which is UTC midnight on Fly but ET midnight on Windows, mixing conventions.
+function drawDayTs(y, mo, day) { return Date.UTC(parseInt(y), parseInt(mo) - 1, parseInt(day), 5); }
+function newestDrawDayTs(draws) {
+  let best = 0;
+  for (const d of draws.slice(0, 10)) { const p = String(d.date || '').split('/'); if (p.length !== 3) continue; let y = parseInt(p[2]); if (y < 100) y += 2000; best = Math.max(best, drawDayTs(y, p[0], p[1])); }
+  return best;
+}
 function seedDataDir() {
   if (path.resolve(DATA_DIR) === path.resolve(__dirname)) return;
   fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -564,7 +572,15 @@ const _refreshQueue = [];
 let _refreshRunning = false;
 const _refreshStatus = {}; // game -> { state: 'queued'|'running'|'done'|'error', ts, detail }
 
+// OOM safeguards (Nov 28 2026): one Chrome at a time is guaranteed by running every
+// Puppeteer job through this queue. Duplicate requests for a game that is already
+// waiting are dropped, the queue is capped, each job has a hard timeout, and any
+// Chrome left behind by a failed job is killed before the next job starts.
+const REFRESH_QUEUE_MAX = 40;
+const REFRESH_JOB_TIMEOUT = 4 * 60 * 1000;
 function enqueueRefresh(game, downloadFn, onDone) {
+  if (_refreshQueue.some(j => j.game === game)) { console.log('Refresh queue: ' + game + ' already queued, skipped duplicate'); return; }
+  if (_refreshQueue.length >= REFRESH_QUEUE_MAX) { console.warn('Refresh queue: full (' + REFRESH_QUEUE_MAX + '), dropped ' + game); return; }
   _refreshStatus[game] = { state: 'queued', ts: Date.now() };
   _refreshQueue.push({ game, downloadFn, onDone });
   processRefreshQueue();
@@ -576,11 +592,17 @@ function processRefreshQueue() {
   const { game, downloadFn, onDone } = _refreshQueue.shift();
   _refreshStatus[game] = { state: 'running', ts: Date.now() };
   console.log('Refresh queue: starting ' + game);
-  downloadFn()
+  const runOnce = () => {
+    let timer;
+    const timeout = new Promise((_, rej) => { timer = setTimeout(() => { killAllBrowsers(game + ' timed out'); rej(new Error('timed out after ' + (REFRESH_JOB_TIMEOUT / 60000) + ' min')); }, REFRESH_JOB_TIMEOUT); });
+    return Promise.race([Promise.resolve().then(downloadFn), timeout]).finally(() => clearTimeout(timer));
+  };
+  runOnce()
     .catch(err => {
       console.warn('Refresh queue: ' + game + ' failed, retrying in 30s: ' + err.message);
       _refreshStatus[game] = { state: 'retrying', ts: Date.now(), detail: err.message };
-      return new Promise(resolve => setTimeout(resolve, 30000)).then(() => downloadFn());
+      killAllBrowsers(game + ' failed');
+      return new Promise(resolve => setTimeout(resolve, 30000)).then(runOnce);
     })
     .then(() => {
       _refreshStatus[game] = { state: 'done', ts: Date.now() };
@@ -593,6 +615,7 @@ function processRefreshQueue() {
       if (onDone) onDone(err);
     })
     .finally(() => {
+      killAllBrowsers(); // no Chrome may survive between jobs
       _refreshRunning = false;
       processRefreshQueue();
     });
@@ -603,6 +626,7 @@ app.get('/refresh/status', (req, res) => res.json(_refreshStatus));
 // GET /test/f5scrape -- returns available dates + scraped numbers for each, read-only
 // GET /test/f5scrape?dump=1 -- also returns first 5000 chars of raw HTML for diagnosis
 app.get('/test/f5scrape', async (req, res) => {
+  if (process.env.NODE_ENV === 'production') return res.status(404).json({ error: 'Not found' }); // launches Chrome outside the refresh queue (OOM risk)
   const start = Date.now();
   const result = { dates: [], scraped: [], errors: [], memMB: null };
   try {
@@ -1295,11 +1319,11 @@ async function _appendLottoXDeltasImpl() {
     const p = d.date.split('/'); let yr = p[2]; if (yr.length === 2) yr = '20' + yr;
     return yr + '-' + p[0].padStart(2,'0') + '-' + p[1].padStart(2,'0');
   }));
-  const newestTs = existing.length ? existing[0].ts : 0;
+  const newestTs = existing.length ? newestDrawDayTs(existing) : 0;
   const newDraws = [];
   for (const isoDate of isoDates) {
     const [y, mo, day] = isoDate.split('-');
-    const ts = new Date(parseInt(y), parseInt(mo) - 1, parseInt(day)).getTime();
+    const ts = drawDayTs(y, mo, day);
     if (ts < newestTs - 7 * 86400000) continue;
     if (existingKeys.has(isoDate)) continue;
     const articleIdx = html.indexOf(isoDate + '-lotto-item');
@@ -1319,7 +1343,7 @@ async function _appendLottoXDeltasImpl() {
   }
   if (!newDraws.length) { console.log('Lotto X: no new draws found via Puppeteer.'); return; }
   newDraws.sort((a, b) => b.ts - a.ts);
-  const merged = newDraws.concat(existing).slice(0, 500);
+  const merged = mergeDrawArrays(existing, newDraws).slice(0, 500); // sorted by draw date, never loses existing draws
   lxDrawsCache = merged;
   fs.writeFileSync(JSON_PATH_LX, JSON.stringify(merged, null, 2));
   console.log('Lotto X: appended ' + newDraws.length + ' new draw(s) via Puppeteer. Total: ' + merged.length);
@@ -1980,11 +2004,11 @@ async function _appendFantasy5DeltasImpl() {
     let yr = p[2]; if (yr.length === 2) yr = '20' + yr;
     return yr + '-' + p[0].padStart(2,'0') + '-' + p[1].padStart(2,'0') + '|' + d.drawType;
   }));
-  const newestTs = existing.length ? existing[0].ts : 0;
+  const newestTs = existing.length ? newestDrawDayTs(existing) : 0;
   const newDraws = [];
   for (const isoDate of isoDates) {
     const [y, mo, day] = isoDate.split('-');
-    const ts = new Date(parseInt(y), parseInt(mo) - 1, parseInt(day)).getTime();
+    const ts = drawDayTs(y, mo, day);
     if (ts < newestTs - 7 * 86400000) continue;
     const articleIdx = html.indexOf(isoDate + '-fantasy5');
     if (articleIdx === -1) continue;
@@ -2008,7 +2032,7 @@ async function _appendFantasy5DeltasImpl() {
   }
   if (!newDraws.length) { console.log('Fantasy 5: no new draws found via Puppeteer.'); return; }
   newDraws.sort((a, b) => b.ts - a.ts);
-  const merged = newDraws.concat(existing).slice(0, 500);
+  const merged = mergeDrawArrays(existing, newDraws).slice(0, 500); // sorted by draw date, never loses existing draws
   f5DrawsCache = merged;
   fs.writeFileSync(JSON_PATH_F5, JSON.stringify(merged, null, 2));
   console.log('Fantasy 5: appended ' + newDraws.length + ' new draw(s) via Puppeteer. Total: ' + merged.length);
@@ -2132,14 +2156,44 @@ let _browser = null;
 const _scrapeCache = {};
 const _scrapeInFlight = {}; // key -> Promise, deduplicates concurrent scrapes for same date
 let _scrapeGlobalLock = Promise.resolve(); // ensures only one Chrome instance runs at a time
+const _liveBrowsers = new Set(); // every Chrome we launched that may still be running
+const CHROME_MIN_FREE_MB = 450;    // Chrome needs ~490MB across its processes on the 1GB machine
+function _killBrowserProcess(b) {
+  try {
+    const p = b.process();
+    if (p && p.pid && p.exitCode === null) {
+      try { process.kill(-p.pid, 'SIGKILL'); } catch (_) { try { p.kill('SIGKILL'); } catch (__) {} } // whole process group on Linux
+    }
+  } catch (_) {}
+  try { b.close().catch(() => {}); } catch (_) {}
+}
+// Kills every Chrome still alive. Failure paths in the scrapers only set _browser = null,
+// which used to leave Chrome running while a retry launched a second one (OOM risk).
+function killAllBrowsers(reason) {
+  const n = _liveBrowsers.size;
+  for (const b of _liveBrowsers) _killBrowserProcess(b);
+  _liveBrowsers.clear();
+  _browser = null;
+  if (n && reason) console.log('Chrome cleanup: killed ' + n + ' browser(s) (' + reason + ')');
+}
+function availableMemMB() {
+  try { const m = fs.readFileSync('/proc/meminfo', 'utf8').match(/MemAvailable:\s+(\d+)/); return m ? Math.round(parseInt(m[1]) / 1024) : null; }
+  catch (_) { return null; } // not Linux (local dev): no check
+}
 async function getBrowser() {
   if (!_browser || !_browser.connected) {
+    if (_liveBrowsers.size) { killAllBrowsers('orphaned by a failed scrape'); await new Promise(r => setTimeout(r, 1500)); }
+    const freeMB = availableMemMB();
+    if (freeMB !== null && freeMB < CHROME_MIN_FREE_MB) throw new Error('Low memory: ' + freeMB + 'MB available (< ' + CHROME_MIN_FREE_MB + 'MB), Chrome launch skipped');
     _browser = await puppeteer.launch({ headless: 'new', args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--disable-gpu', '--disable-software-rasterizer', '--disable-extensions', '--no-first-run'], /* NEVER add --single-process or --no-zygote: Chromium fails to launch on Fly (see project.md) */ executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || undefined });
+    const b = _browser;
+    _liveBrowsers.add(b);
+    b.on('disconnected', () => { _liveBrowsers.delete(b); if (_browser === b) _browser = null; });
   }
   return _browser;
 }
 async function closeBrowser() {
-  if (_browser) { try { await _browser.close(); } catch(_) {} _browser = null; }
+  if (_browser) { const b = _browser; try { await b.close(); } catch(_) { _killBrowserProcess(b); } _liveBrowsers.delete(b); _browser = null; }
   // Give OS time to fully reap Chrome child processes before next launch
   await new Promise(r => setTimeout(r, 2000));
 }
@@ -2687,7 +2741,7 @@ app.get('/jackpot', async (req, res) => {
 });
 
 // Force jackpot refresh is intentionally NOT exposed as a user-facing route.
-// forceRefreshJackpot() is only called from schedulePostDrawRefreshes() via _scrapeGlobalLock.
+// forceRefreshJackpot() is only called from schedulePostDrawRefreshes() via the refresh queue (enqueueRefresh).
 // See steering rules: OOM safety section.
 
 app.post('/check/fantasy5', (req, res) => {
@@ -2856,11 +2910,11 @@ async function _appendJtpDeltasImpl() {
     const p = d.date.split('/'); let yr = p[2]; if (yr.length === 2) yr = '20' + yr;
     return yr + '-' + p[0].padStart(2,'0') + '-' + p[1].padStart(2,'0');
   }));
-  const newestTs = existing.length ? existing[0].ts : 0;
+  const newestTs = existing.length ? newestDrawDayTs(existing) : 0;
   const newDraws = [];
   for (const isoDate of isoDates) {
     const [y, mo, day] = isoDate.split('-');
-    const ts = new Date(parseInt(y), parseInt(mo) - 1, parseInt(day)).getTime();
+    const ts = drawDayTs(y, mo, day);
     if (ts < newestTs - 7 * 86400000) continue;
     if (existingKeys.has(isoDate)) continue;
     const articleIdx = html.indexOf(isoDate + '-jackpottripleplay');
@@ -2877,7 +2931,7 @@ async function _appendJtpDeltasImpl() {
   }
   if (!newDraws.length) { console.log('JTP: no new draws found via Puppeteer.'); return; }
   newDraws.sort((a, b) => b.ts - a.ts);
-  const merged = newDraws.concat(existing).slice(0, 500);
+  const merged = mergeDrawArrays(existing, newDraws).slice(0, 500); // sorted by draw date, never loses existing draws
   jtpDrawsCache = merged;
   fs.writeFileSync(JTP_DRAWS_PATH, JSON.stringify(merged, null, 2));
   console.log('JTP: appended ' + newDraws.length + ' new draw(s) via Puppeteer. Total: ' + merged.length);
@@ -2920,12 +2974,12 @@ async function _appendCpDeltasImpl() {
     const p = d.date.split('/'); let yr = p[2]; if (yr.length === 2) yr = '20' + yr;
     return yr + '-' + p[0].padStart(2,'0') + '-' + p[1].padStart(2,'0');
   }));
-  const newestTs = existing.length ? existing[0].ts : 0;
+  const newestTs = existing.length ? newestDrawDayTs(existing) : 0;
   const SESSION_NAMES = ['Morning', 'Matinee', 'Afternoon', 'Evening', 'Late Night'];
   const newDraws = [];
   for (const isoDate of isoDates) {
     const [y, mo, day] = isoDate.split('-');
-    const ts = new Date(parseInt(y), parseInt(mo) - 1, parseInt(day)).getTime();
+    const ts = drawDayTs(y, mo, day);
     if (ts < newestTs - 7 * 86400000) continue;
     const articleIdx = html.indexOf(isoDate + '-cashpop');
     if (articleIdx === -1) continue;
@@ -2956,8 +3010,7 @@ async function _appendCpDeltasImpl() {
   }
   if (!newDraws.length) { console.log('CP: no new draws found via Puppeteer.'); return; }
   newDraws.sort((a, b) => b.ts - a.ts);
-  const replaced = new Set(newDraws.map(d => d.date));
-  const merged = newDraws.concat(existing.filter(d => !replaced.has(d.date))).slice(0, 500);
+  const merged = mergeDrawArrays(existing, newDraws).slice(0, 500); // fuller Cash Pop day replaces a partial one
   cpDrawsCache = merged;
   fs.writeFileSync(CP_DRAWS_PATH, JSON.stringify(merged, null, 2));
   console.log('CP: appended ' + newDraws.length + ' new draw(s) via Puppeteer. Total: ' + merged.length);
@@ -3361,12 +3414,12 @@ async function _appendPickDeltasImpl(game) {
     const p = d.date.split('/'); let yr = p[2]; if (yr.length === 2) yr = '20' + yr;
     return yr + '-' + p[0].padStart(2,'0') + '-' + p[1].padStart(2,'0') + '|' + d.drawType;
   }));
-  const newestTs = existing.length ? existing[0].ts : 0;
+  const newestTs = existing.length ? newestDrawDayTs(existing) : 0;
   const numDigits = parseInt(game.replace('pick', ''));
   const newDraws = [];
   for (const isoDate of isoDates) {
     const [y, mo, day] = isoDate.split('-');
-    const ts = new Date(parseInt(y), parseInt(mo) - 1, parseInt(day)).getTime();
+    const ts = drawDayTs(y, mo, day);
     if (ts < newestTs - 7 * 86400000) continue;
     const articleIdx = html.indexOf(isoDate + '-' + game + '-item');
     if (articleIdx === -1) continue;
@@ -3394,7 +3447,7 @@ async function _appendPickDeltasImpl(game) {
   }
   if (!newDraws.length) { console.log(game + ': no new draws found via Puppeteer.'); return; }
   newDraws.sort((a, b) => b.ts - a.ts);
-  const merged = newDraws.concat(existing).slice(0, 500);
+  const merged = mergeDrawArrays(existing, newDraws).slice(0, 500); // sorted by draw date, never loses existing draws
   pickDrawsCache[game] = merged;
   fs.writeFileSync(PICK_DRAWS_PATHS[game], JSON.stringify(merged, null, 2));
   console.log(game + ': appended ' + newDraws.length + ' new draw(s) via Puppeteer. Total: ' + merged.length);
@@ -3468,11 +3521,11 @@ async function _appendPbDeltasImpl() {
     const p = d.date.split('/'); let yr = p[2]; if (yr.length === 2) yr = '20' + yr;
     return yr + '-' + p[0].padStart(2,'0') + '-' + p[1].padStart(2,'0');
   }));
-  const newestTs = existing.length ? existing[0].ts : 0;
+  const newestTs = existing.length ? newestDrawDayTs(existing) : 0;
   const newDraws = [];
   for (const isoDate of isoDates) {
     const [y, mo, day] = isoDate.split('-');
-    const ts = new Date(parseInt(y), parseInt(mo) - 1, parseInt(day)).getTime();
+    const ts = drawDayTs(y, mo, day);
     if (ts < newestTs - 7 * 86400000) continue;
     if (existingKeys.has(isoDate)) continue;
     const articleIdx = html.indexOf(isoDate + '-powerball-item');
@@ -3493,7 +3546,7 @@ async function _appendPbDeltasImpl() {
   }
   if (!newDraws.length) { console.log('PB: no new draws found via Puppeteer.'); return; }
   newDraws.sort((a, b) => b.ts - a.ts);
-  const merged = newDraws.concat(existing).slice(0, 500);
+  const merged = mergeDrawArrays(existing, newDraws).slice(0, 500); // sorted by draw date, never loses existing draws
   pbDrawsCache = merged;
   fs.writeFileSync(PB_DRAWS_PATH, JSON.stringify(merged, null, 2));
   console.log('PB: appended ' + newDraws.length + ' new draw(s) via Puppeteer. Total: ' + merged.length);
@@ -3861,11 +3914,11 @@ async function _appendMmDeltasImpl() {
     const p = d.date.split('/'); let yr = p[2]; if (yr.length === 2) yr = '20' + yr;
     return yr + '-' + p[0].padStart(2,'0') + '-' + p[1].padStart(2,'0');
   }));
-  const newestTs = existing.length ? existing[0].ts : 0;
+  const newestTs = existing.length ? newestDrawDayTs(existing) : 0;
   const newDraws = [];
   for (const isoDate of isoDates) {
     const [y, mo, day] = isoDate.split('-');
-    const ts = new Date(parseInt(y), parseInt(mo) - 1, parseInt(day)).getTime();
+    const ts = drawDayTs(y, mo, day);
     if (ts < newestTs - 7 * 86400000) continue;
     if (existingKeys.has(isoDate)) continue;
     const articleIdx = html.indexOf(isoDate + '-megamillions-item');
@@ -3884,7 +3937,7 @@ async function _appendMmDeltasImpl() {
   }
   if (!newDraws.length) { console.log('MM: no new draws found via Puppeteer.'); return; }
   newDraws.sort((a, b) => b.ts - a.ts);
-  const merged = newDraws.concat(existing).slice(0, 500);
+  const merged = mergeDrawArrays(existing, newDraws).slice(0, 500); // sorted by draw date, never loses existing draws
   mmDrawsCache = merged;
   fs.writeFileSync(MM_DRAWS_PATH, JSON.stringify(merged, null, 2));
   console.log('MM: appended ' + newDraws.length + ' new draw(s) via Puppeteer. Total: ' + merged.length);
@@ -4273,10 +4326,10 @@ function schedulePostDrawRefreshes() {
       console.log('Post-draw retry queued: Mega Millions');
     }
     // Jackpot retry -- 23:20 fires only 5 min after JTP/LX draw, site may not be updated yet
-    if (jtpDays.includes(day)) { delete _jackpotCache['jtp']; _scrapeGlobalLock = _scrapeGlobalLock.then(() => forceRefreshJackpot('jtp')).catch(() => {}); }
-    if (lxDays.includes(day)) { delete _jackpotCache['lottox']; _scrapeGlobalLock = _scrapeGlobalLock.then(() => forceRefreshJackpot('lottox')).catch(() => {}); }
-    if (pbDays.includes(day)) { delete _jackpotCache['powerball']; _scrapeGlobalLock = _scrapeGlobalLock.then(() => forceRefreshJackpot('powerball')).catch(() => {}); }
-    if (mmDays.includes(day)) { delete _jackpotCache['megamillions']; _scrapeGlobalLock = _scrapeGlobalLock.then(() => forceRefreshJackpot('megamillions')).catch(() => {}); }
+    if (jtpDays.includes(day)) { delete _jackpotCache['jtp']; enqueueRefresh('jackpot_jtp', () => forceRefreshJackpot('jtp').catch(() => {})); }
+    if (lxDays.includes(day)) { delete _jackpotCache['lottox']; enqueueRefresh('jackpot_lottox', () => forceRefreshJackpot('lottox').catch(() => {})); }
+    if (pbDays.includes(day)) { delete _jackpotCache['powerball']; enqueueRefresh('jackpot_powerball', () => forceRefreshJackpot('powerball').catch(() => {})); }
+    if (mmDays.includes(day)) { delete _jackpotCache['megamillions']; enqueueRefresh('jackpot_megamillions', () => forceRefreshJackpot('megamillions').catch(() => {})); }
   });
 
   // Cash Pop retries 15 min after each session
@@ -4295,10 +4348,10 @@ function schedulePostDrawRefreshes() {
     if (jtpDays.includes(day)) { enqueueRefresh('jtp', () => appendJtpDeltas().catch(() => {})); console.log('Late retry queued: JTP'); }
     if (lxDays.includes(day)) { enqueueRefresh('lottox', () => appendLottoXDeltas().catch(() => {})); console.log('Late retry queued: Lotto X'); }
     // Jackpot retry at 23:50 -- by now FL Lottery site should have updated
-    if (jtpDays.includes(day)) { delete _jackpotCache['jtp']; _scrapeGlobalLock = _scrapeGlobalLock.then(() => forceRefreshJackpot('jtp')).catch(() => {}); }
-    if (lxDays.includes(day)) { delete _jackpotCache['lottox']; _scrapeGlobalLock = _scrapeGlobalLock.then(() => forceRefreshJackpot('lottox')).catch(() => {}); }
-    if (pbDays.includes(day)) { delete _jackpotCache['powerball']; _scrapeGlobalLock = _scrapeGlobalLock.then(() => forceRefreshJackpot('powerball')).catch(() => {}); }
-    if (mmDays.includes(day)) { delete _jackpotCache['megamillions']; _scrapeGlobalLock = _scrapeGlobalLock.then(() => forceRefreshJackpot('megamillions')).catch(() => {}); }
+    if (jtpDays.includes(day)) { delete _jackpotCache['jtp']; enqueueRefresh('jackpot_jtp', () => forceRefreshJackpot('jtp').catch(() => {})); }
+    if (lxDays.includes(day)) { delete _jackpotCache['lottox']; enqueueRefresh('jackpot_lottox', () => forceRefreshJackpot('lottox').catch(() => {})); }
+    if (pbDays.includes(day)) { delete _jackpotCache['powerball']; enqueueRefresh('jackpot_powerball', () => forceRefreshJackpot('powerball').catch(() => {})); }
+    if (mmDays.includes(day)) { delete _jackpotCache['megamillions']; enqueueRefresh('jackpot_megamillions', () => forceRefreshJackpot('megamillions').catch(() => {})); }
   });
 
   // 00:10 ET final retry -- catches any games whose results weren't up at 23:50
@@ -4315,10 +4368,10 @@ function schedulePostDrawRefreshes() {
     Object.keys(PDF_URLS_PICK).forEach(g => { enqueueRefresh(g, () => appendPickDeltas(g).catch(() => {})); });
     console.log('00:10 retry queued: F5 + Pick');
     // Final jackpot retry for previous-day draw games
-    if (jtpDays.includes(prevDay)) { delete _jackpotCache['jtp']; _scrapeGlobalLock = _scrapeGlobalLock.then(() => forceRefreshJackpot('jtp')).catch(() => {}); }
-    if (lxDays.includes(prevDay)) { delete _jackpotCache['lottox']; _scrapeGlobalLock = _scrapeGlobalLock.then(() => forceRefreshJackpot('lottox')).catch(() => {}); }
-    if (pbDays.includes(prevDay)) { delete _jackpotCache['powerball']; _scrapeGlobalLock = _scrapeGlobalLock.then(() => forceRefreshJackpot('powerball')).catch(() => {}); }
-    if (mmDays.includes(prevDay)) { delete _jackpotCache['megamillions']; _scrapeGlobalLock = _scrapeGlobalLock.then(() => forceRefreshJackpot('megamillions')).catch(() => {}); }
+    if (jtpDays.includes(prevDay)) { delete _jackpotCache['jtp']; enqueueRefresh('jackpot_jtp', () => forceRefreshJackpot('jtp').catch(() => {})); }
+    if (lxDays.includes(prevDay)) { delete _jackpotCache['lottox']; enqueueRefresh('jackpot_lottox', () => forceRefreshJackpot('lottox').catch(() => {})); }
+    if (pbDays.includes(prevDay)) { delete _jackpotCache['powerball']; enqueueRefresh('jackpot_powerball', () => forceRefreshJackpot('powerball').catch(() => {})); }
+    if (mmDays.includes(prevDay)) { delete _jackpotCache['megamillions']; enqueueRefresh('jackpot_megamillions', () => forceRefreshJackpot('megamillions').catch(() => {})); }
   });
 
   f5Times.forEach(([h, m]) => scheduleDaily(h, m, () => {

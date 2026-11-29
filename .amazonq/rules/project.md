@@ -893,6 +893,27 @@ All games use JSON draw caches — **no PDFs are parsed on Fly.io**. Puppeteer s
 - `deploy.ps1` aborts if the `jackpot_data` volume is missing. **Never remove `[mounts]` or `DATA_DIR`**, and never point any draw path back at `__dirname`.
 - Only one machine can attach the volume -- keep `fly scale count 1`.
 
+### OOM Safeguards for Chrome (added Nov 28 2026)
+The machine has 1024MB, and Chrome uses ~490MB across its processes, so two Chromes at once = OOM. Safeguards:
+- **Single path**: every Puppeteer job (draw scrapers AND all `forceRefreshJackpot` calls) runs through `enqueueRefresh()` / `processRefreshQueue()`. The 12 jackpot refreshes at 23:35/23:50/00:10 used a separate `_scrapeGlobalLock` that could run Chrome alongside the queue. They were moved onto the queue. Never call a scraper outside the queue.
+- **Orphan kill**: all 12 scraper failure paths only set `_browser = null`, which left a timed-out Chrome running while the retry launched another. `getBrowser()` now tracks every launch in `_liveBrowsers` and kills any orphan (SIGKILL to the process group) before launching. `killAllBrowsers()` also runs after every queue job, after a failed attempt and on timeout. No Chrome survives between jobs.
+- **Memory floor**: `getBrowser()` refuses to launch when `/proc/meminfo` MemAvailable < `CHROME_MIN_FREE_MB` (450). The job fails and is retried by the next scheduled run. No check locally (no `/proc`).
+- **Queue limits**: duplicate requests for a game already waiting are skipped (protects against repeated public `POST /refresh/*`), the queue is capped at `REFRESH_QUEUE_MAX` (40), and each attempt has a `REFRESH_JOB_TIMEOUT` (4 min) after which Chrome is killed and the queue continues. A hung scrape can never stall all updates.
+- **`/test/f5scrape`** returns 404 when `NODE_ENV=production`. It launched Chrome outside the queue on a public GET.
+- Verified locally: orphaned Chrome killed before relaunch; launch refused at 300MB and allowed at 700MB; duplicates skipped; queue capped at 40; a hung job timed out, its Chrome was killed and the queue continued; real PB and CP scrapes still work through the queue.
+
+### Scraper timestamps and ordering (fixed Nov 29 2026)
+- Scrapers used `new Date(y, m, d)`, which gives UTC midnight on Fly and ET midnight on Windows, so caches mixed conventions. Some entries also carried another day's `ts` (e.g. CP 11/27 had 11/25's).
+- All 7 `_appendXxxDeltasImpl()` now use `drawDayTs(y, mo, day)` = `Date.UTC(y, m-1, d, 5)`, which is timezone-independent. EVENING keeps `+1`.
+- The 7-day lookback uses `newestDrawDayTs(existing)` (derived from the newest dates), not `existing[0].ts`.
+- New draws are saved via `mergeDrawArrays(existing, newDraws)`, which sorts by draw date (EVENING before MIDDAY) and never drops existing draws. For Cash Pop, the fuller day wins. Previously it used `newDraws.concat(existing)`, which never re-sorted.
+- **Never sort or compare draws by `ts` alone. The date string is the source of truth.**
+- Verified: with each game's last 1-4 draws removed and the next 6 entries' `ts` scrambled by +-3 days, all 7 scrapers restored every missing draw from the live FL site with identical numbers, in correct date order and with no duplicates.
+
+### Root folder layout (cleaned Nov 29 2026)
+- One-off patch/diagnostic scripts (`fix_*.js`, `dump_*.js`, `diag*.js`, `update_*.js`, `replace_*.js`, etc.), old `server.js.bak*` files, `_check.js` and the saved "Jackpot Triple Play.html" page were moved to `archive/` with `git mv` (history kept). `archive/` is in `.dockerignore`. Zero-byte junk files created by broken shell commands (`{`, `console.log(d.date`, ...) were deleted.
+- **Don't leave one-off scripts in the root.** Put temporary patch scripts in `archive/` or delete them after use.
+
 ### Freshness check, `/status` and Daily Morning Report (added Nov 28 2026)
 - `getFreshnessStatus()` checks that each game's JSON cache contains its most recent expected draw date: the previous draw day in ET, and after 03:00 ET (post-draw scrapes and the 23:50/00:10 retries have all run by then). Draw days: JTP/MM Tue+Fri, Lotto Wed+Sat, PB Mon+Wed+Sat, F5/Cash Pop/Pick daily.
 - `GET /status` returns `{ ok, stale: [...], games: { game: { latest, expected, stale } } }`. Use it to verify the site is updating, e.g. after a deploy.

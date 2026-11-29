@@ -10,6 +10,12 @@ The full project reference is `.amazonq/rules/project.md` (about 140 KB, so it i
 - New draw results arrive ONLY through post-draw Puppeteer scrapes of floridalottery.com running on Fly. If scraping breaks, the site silently goes stale.
 - After any change that could affect scraping (Chromium launch args, scraper regex/HTML parsing, refresh schedules, Dockerfile), verify on Fly that updates still work: `https://jackpot.allaml.ai/status` shows `"ok": true` after the next draws, or the Fly logs show `appended N new draw(s)`.
 
+## OOM safeguards (1GB machine, Chrome ~490MB)
+- Every Puppeteer job MUST go through `enqueueRefresh()`. It is the only thing guaranteeing one Chrome at a time. Never add a second lock or call a scraper directly from a route. (`_scrapeGlobalLock` is left over and only used by the uncalled `scrapeFlDraws`.)
+- `getBrowser()` kills any Chrome orphaned by a failed scrape before launching a new one, and refuses to launch when `/proc/meminfo` MemAvailable < 450MB. Every launched browser is tracked in `_liveBrowsers`, and `killAllBrowsers()` runs after every queue job.
+- The queue drops duplicates for a game already waiting, is capped at 40 entries, and gives each job a 4-minute hard timeout (it kills Chrome and moves on).
+- `/test/f5scrape` is disabled in production because it launches Chrome outside the queue.
+
 ## Chromium launch args
 - NEVER add `--single-process` or `--no-zygote`. The 11/26/2026 deploy re-added `--single-process`, and every scrape on Fly failed ("Timed out ... waiting for the WS endpoint URL") until 11/28.
 
@@ -29,6 +35,8 @@ The full project reference is `.amazonq/rules/project.md` (about 140 KB, so it i
 
 ## Data rules
 - All dates use 4-digit years (`MM/DD/YYYY`). Twice-daily games use `drawType` `MIDDAY`/`EVENING`.
+- The date string is the source of truth. Never sort draws by `ts` alone. Scrapers build `ts` with `drawDayTs()` (timezone-independent) and save through `mergeDrawArrays()`. Never use `newDraws.concat(existing)` or `new Date(y, m, d)` in scrapers.
+- Keep the root folder clean: temporary patch or diagnostic scripts go in `archive/` (excluded from Docker) or get deleted.
 - `generate_draw_cache.js` overwrites local JSON from PDFs, which can lag the site by a day. For JTP, merge (union by date) rather than replace, because pdf2json drops records at page breaks.
 - Back up before changing data files: `backups/stable-YYYY-MM-DD[x]/`, and record what's in each backup in the project.md "Backups" section.
 
