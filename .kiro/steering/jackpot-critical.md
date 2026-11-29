@@ -25,6 +25,9 @@ The full project reference is `.amazonq/rules/project.md` (about 140 KB, so it i
 - At startup `seedDataDir()` merges the JSON in the image INTO `/data`. Nothing on the volume is dropped, and existing draws are NOT overwritten. To correct a wrong live draw, edit it in `/data` via `fly ssh console`.
 - Keep exactly 1 machine (a volume attaches to one machine).
 
+## User-facing text about data freshness
+- The FAQ "How current is the draw data?" answer, `RESULTS_REPLY` (shared by all 7 chatbots) and `schedulePostDrawRefreshes()` must agree. Results come from the FL Lottery website after each draw (usually ~30 min, Cash Pop 5 and 20 min after each draw, late-night re-checks at 11:35 PM, 11:50 PM and 12:10 AM ET). Never describe the data as coming from PDFs or refreshing "once a day".
+
 ## Email: one daily report only
 - `runDailyReport()` sends ONE email per day at 7:00 AM ET to the `ALERT_EMAIL` secret (baysphoton2@gmail.com). This is the user's explicit preference. Do NOT add separate alert, recovery or per-event emails.
 - Never tie freshness checks to `/health`. A failing health check makes Fly restart the machine, which causes a restart loop and doesn't fix scraping.

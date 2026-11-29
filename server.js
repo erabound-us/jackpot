@@ -798,6 +798,9 @@ function tryContextualSpend(q, context) {
 const TZ_RE = /time.?zone|what.?time.?zone|eastern.?time|\best\b|\bedt\b|\b(central|mountain|pacific).?time|convert.{0,20}time|time.{0,20}convert|what.?time.{0,20}(is|are|do|does|will)|my.?time|local.?time|utc|gmt|dst|daylight.?saving/i;
 const TZ_REPLY = 'All draw times are shown in the local timezone of the state where the game is operated. For all current Florida Lottery games that means Eastern Time (ET).\n\nFlorida observes:\n- EST (UTC-5): early November through mid-March\n- EDT (UTC-4): mid-March through early November\n\nQuick conversions from ET:\n- Central (CT):  ET - 1 hour  (e.g. 11:15 PM ET = 10:15 PM CT)\n- Mountain (MT): ET - 2 hours (e.g. 11:15 PM ET = 9:15 PM MT)\n- Pacific (PT):  ET - 3 hours (e.g. 11:15 PM ET = 8:15 PM PT)\n\nThe app always shows the correct current Florida time regardless of where you are viewing it from. If we add games from other states in the future, each game will display times in that state\'s own local timezone, clearly labeled on the state row.';
 
+// "When are results posted / why can't it find my draw" -- shared by all chatbots (results come from post-draw scrapes, see project.md)
+const RESULTS_RE = /\b(when|how (soon|long|fast|quickly))\b.{0,40}\b(results?|winning numbers|numbers|drawings?|draws?)\b.{0,30}\b(updat\w*|post\w*|show\w*|appear\w*|availab\w*|come out|added|in yet|up yet)|\b(can'?t|cannot|can not|won'?t|doesn'?t|does not|not)\b.{0,20}\b(find|show|see|load|get)\w*\b.{0,30}\b(draw|drawing|results?|winning numbers|numbers|date)|no draw found|\b(results?|winning numbers|draw)\b.{0,30}\b(not (updated|posted|showing|there|available)|missing|out of date|behind)/;
+const RESULTS_REPLY = 'Winning numbers are pulled automatically from the official Florida Lottery website after every draw, usually within about 30 minutes. Cash Pop is checked 5 and 20 minutes after each of its 5 daily draws.\n\nLate-night draws (Powerball, Mega Millions, Florida Lotto, Jackpot Triple Play, and the evening Fantasy 5 and Pick draws) can take a little longer while the Florida Lottery posts them, so we check again at 11:35 PM, 11:50 PM and 12:10 AM ET.\n\nIf Check My Numbers says no draw was found, the results probably have not been posted yet. Give it a few minutes and try again, or use the View official results link to check floridalottery.com directly.';
 const FL_APP_RE = /florida.?lottery.?app|lottery.?app|download.?app|mobile.?app|digital.?play.?slip|play.?slip|scan.?app|qr|iphone|android|app.?store|google.?play/i;
 const FL_APP_REPLY = 'Yes! The Florida Lottery app lets you create and save your favorite numbers as digital play slips. Simply enter your generated numbers into the app, then have your retailer scan the digital slip to print your paper ticket -- it\'s that easy!\n\nTip: use the Email My Lines feature to send your numbers to yourself, then enter them into the app before heading to the store.\n\nDownload the Florida Lottery app:\n- App Store (iPhone): https://apps.apple.com/us/app/flalottery/id476160599?ls=1\n- Google Play (Android): https://play.google.com/store/apps/details?id=com.flalottery.FLALOTTERY';
 
@@ -805,6 +808,7 @@ function chatReply(question, context) {
   const q = question.toLowerCase().trim();
   if (TZ_RE.test(q)) return TZ_REPLY;
   if (FL_APP_RE.test(q)) return FL_APP_REPLY;
+  if (RESULTS_RE.test(q)) return RESULTS_REPLY;
 
   const wl = tryWinLoss(q) || tryReturnPct(q) || tryContextualSpend(q, context);
   if (wl) return wl;
@@ -1371,6 +1375,7 @@ function chatReplyLottoX(question, context) {
   const q = question.toLowerCase().trim();
   if (TZ_RE.test(q)) return TZ_REPLY;
   if (FL_APP_RE.test(q)) return FL_APP_REPLY;
+  if (RESULTS_RE.test(q)) return RESULTS_REPLY;
 
   const taxM = q.match(/(?:take.?home|after.?tax|net|lump.?sum|cash.?out|keep).{0,30}\$(\d[\d,]*)/i) ||
                q.match(/\$(\d[\d,]*).{0,30}(?:take.?home|after.?tax|net|lump.?sum|keep)/i) ||
@@ -1740,6 +1745,7 @@ function chatReplyCashPop(question, context) {
   const q = question.toLowerCase().trim();
   if (TZ_RE.test(q)) return TZ_REPLY;
   if (FL_APP_RE.test(q)) return FL_APP_REPLY;
+  if (RESULTS_RE.test(q)) return RESULTS_REPLY;
 
   const wl = tryWinLoss(q) || tryReturnPct(q) || tryContextualSpend(q, context);
   if (wl) return wl;
@@ -2062,6 +2068,7 @@ function chatReplyFantasy5(question, context) {
   const q = question.toLowerCase().trim();
   if (TZ_RE.test(q)) return TZ_REPLY;
   if (FL_APP_RE.test(q)) return FL_APP_REPLY;
+  if (RESULTS_RE.test(q)) return RESULTS_REPLY;
 
   const taxM = q.match(/(?:take.?home|after.?tax|net|keep).{0,30}\$(\d[\d,]*)/i) ||
                q.match(/\$(\d[\d,]*).{0,30}(?:take.?home|after.?tax|net|keep)/i) ||
@@ -3194,6 +3201,7 @@ function chatReplyPick(question, context) {
   const q = question.toLowerCase().trim();
   if (TZ_RE.test(q)) return TZ_REPLY;
   if (FL_APP_RE.test(q)) return FL_APP_REPLY;
+  if (RESULTS_RE.test(q)) return RESULTS_REPLY;
   const wl = tryWinLoss(q) || tryReturnPct(q) || tryContextualSpend(q, context);
   if (wl) return wl;
 
@@ -3683,6 +3691,7 @@ function chatReplyPowerball(question, context) {
   const q = question.toLowerCase().trim();
   if (TZ_RE.test(q)) return TZ_REPLY;
   if (FL_APP_RE.test(q)) return FL_APP_REPLY;
+  if (RESULTS_RE.test(q)) return RESULTS_REPLY;
   const wl = tryWinLoss(q) || tryReturnPct(q) || tryContextualSpend(q, context);
   if (wl) return wl;
   const taxM = q.match(/(?:take.?home|after.?tax|net|lump.?sum|keep).{0,30}\$(\d[\d,]*)/i) ||
@@ -4073,6 +4082,7 @@ function chatReplyMegaMillions(question, context) {
   const q = question.toLowerCase().trim();
   if (TZ_RE.test(q)) return TZ_REPLY;
   if (FL_APP_RE.test(q)) return FL_APP_REPLY;
+  if (RESULTS_RE.test(q)) return RESULTS_REPLY;
   const wl = tryWinLoss(q) || tryReturnPct(q) || tryContextualSpend(q, context);
   if (wl) return wl;
   const taxM = q.match(/(?:take.?home|after.?tax|net|lump.?sum|keep).{0,30}\$(\d[\d,]*)/i) ||

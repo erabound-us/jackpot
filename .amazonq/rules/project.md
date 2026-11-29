@@ -347,6 +347,13 @@ Florida has no state income tax.
 ## Chatbot Natural Language Standards
 All chatbot responses MUST be conversational, not rule-dump bullet lists. The Cash Pop chatbot (`chatReplyCashPop`) is the reference implementation for natural phrasing.
 
+### Shared intents checked first in every `chatReplyXxx()` (all 7 chatbots)
+Order: `TZ_RE` -> `TZ_REPLY`, `FL_APP_RE` -> `FL_APP_REPLY`, **`RESULTS_RE` -> `RESULTS_REPLY`** (added Nov 29 2026), then `tryWinLoss || tryReturnPct || tryContextualSpend`, then game-specific patterns.
+- `RESULTS_RE` catches "when are results updated/posted", "why can't it find my draw", "no draw found", "results missing/behind". `RESULTS_REPLY` explains: results come from the FL Lottery website automatically after every draw (usually within ~30 min), Cash Pop is checked 5 and 20 min after each draw, and late-night draws are re-checked at 11:35 PM, 11:50 PM and 12:10 AM ET. If not found, wait a few minutes or use "View official results".
+- Tested against 13 should-match and 15 should-not-match phrasings (prize, odds, cost, schedule, timezone, win/loss). Prize questions are unaffected.
+- **Keep `RESULTS_REPLY`, the FAQ "How current is the draw data?" answer and `schedulePostDrawRefreshes()` in sync.** If refresh times change, update all three.
+- When adding a new chatbot, include all three shared checks.
+
 ### Key principles
 - **Answer the actual question first** — detect intent (e.g. "played $10 and hit" = win scenario) and respond directly, not with a generic prize table
 - **No bullet-list rule dumps** — convert prize tables and rule lists into natural sentences with examples woven in
@@ -584,7 +591,7 @@ Each takes ~30s. The scheduled retries at 23:35/23:50/00:10 will also self-corre
 - Pick center col: `Draw` label + `<div id="pickDrawName">` + `<a class="jackpot-link" id="pickLotteryLink">View on FL Lottery</a>`
 
 ## API Surface
-GET `/` `/nextdraw` `/nextdraw/lottox` `/nextdraw/fantasy5` `/nextdraw/cashpop` `/nextdraw/pick` `/nextdraw/powerball` `/jackpot?game=` `/latestdraw/jtp` `/latestdraw/lottox` `/latestdraw/fantasy5` `/latestdraw/cashpop` `/latestdraw/pick?game=` `/latestdraw/powerball` `/draws/jtp` `/draws/lottox` `/draws/fantasy5` `/draws/cashpop` `/draws/pick?game=` `/draws/powerball` `/draws/jtp/available` `/draws/lottox/available` `/draws/fantasy5/available` `/draws/cashpop/available` `/draws/pick/available?game=` `/draws/powerball/available` `/mode` `/analyze?count&sid` `/analyze/lottox?count&sid` `/analyze/fantasy5?count&sid` `/analyze/cashpop?count&sid` `/analyze/pick?game=&count&sid` `/analyze/powerball?count&sid` `/refresh/status`
+GET `/` `/nextdraw` `/nextdraw/lottox` `/nextdraw/fantasy5` `/nextdraw/cashpop` `/nextdraw/pick` `/nextdraw/powerball` `/jackpot?game=` `/latestdraw/jtp` `/latestdraw/lottox` `/latestdraw/fantasy5` `/latestdraw/cashpop` `/latestdraw/pick?game=` `/latestdraw/powerball` `/draws/jtp` `/draws/lottox` `/draws/fantasy5` `/draws/cashpop` `/draws/pick?game=` `/draws/powerball` `/draws/jtp/available` `/draws/lottox/available` `/draws/fantasy5/available` `/draws/cashpop/available` `/draws/pick/available?game=` `/draws/powerball/available` `/mode` `/analyze?count&sid` `/analyze/lottox?count&sid` `/analyze/fantasy5?count&sid` `/analyze/cashpop?count&sid` `/analyze/pick?game=&count&sid` `/analyze/powerball?count&sid` `/refresh/status` `/status` (per-game freshness, see "Freshness check") `/health` (always 200, never tie it to freshness)
 POST `/refresh` `/refresh/lottox` `/refresh/fantasy5` `/refresh/cashpop` `/refresh/pick` `/refresh/powerball` `/reset` `/check` `/check/lottox` `/check/fantasy5` `/check/cashpop` `/check/pick` `/check/powerball` `/chat` `/chat/lottox` `/chat/fantasy5` `/chat/cashpop` `/chat/pick` `/chat/powerball` `/email` `/email/config` `/email/test`
 
 ### /latestdraw/* endpoints
@@ -1374,7 +1381,16 @@ Each game fetches `/latestdraw/<game>` on page load to auto-populate Check My Nu
 
 ## Backups
 Stable snapshots -> `backups/stable-YYYY-MM-DD/`
-Latest stable: `backups/stable-2026-11-28`
+Latest stable: `backups/stable-2026-11-29`
+
+What's in the latest backup (stable-2026-11-29):
+- Deploy `e209093` (Nov 29 00:36 ET) verified on Fly: same machine `862467be4366d8`, volume remounted, all 10 caches merged with no loss, `/status` ok, the 11/28 PB/LX/CP lookups correct, `/test/f5scrape` returns 404. The 00:10 retry ran all scrapers cleanly (first scheduled run after the Chromium fix).
+- `server.js` (since that deploy, not yet deployed): `RESULTS_RE`/`RESULTS_REPLY` added to all 7 chatbots.
+- `server.js` (in deploy `e209093`): OOM safeguards, `drawDayTs()`/`newestDrawDayTs()`, scrapers saving via `mergeDrawArrays()`.
+- `public/index.html` (not yet deployed): FAQ "How current is the draw data?" rewritten (it said PDFs refreshed on first generation of the day). Local-only "Update Data" button fixed (it expected `/refresh` to return lines, but `/refresh` only queues a scrape). Added a `.status-msg.success` style.
+- Root folder cleaned into `archive/` (dockerignored).
+
+Previous stable: `backups/stable-2026-11-28`
 
 What's in the latest backup (stable-2026-11-28) -- 24x7 autonomy fixes:
 - `server.js` -- (1) `--single-process` removed from Chromium launch args (re-added by the 11/26 deploy, it broke every Puppeteer scrape on Fly). (2) `DATA_DIR` + `seedDataDir()`: draw JSON and `jackpot_cache.json` live on the Fly volume `/data` and survive deploys/restarts, and image draws are merged in at startup. (3) Cash Pop scraper day-boundary fix, plus partial days are completed by later scrapes. (4) `GET /status` freshness endpoint. (5) `runDailyReport()`: one 7:00 AM ET email per day to `ALERT_EMAIL`.

@@ -57,6 +57,7 @@
   .status-msg { padding:12px 14px; border-radius:10px; font-size:13px; margin-bottom:12px; display:none; }
   .status-msg.loading { display:block; background:rgba(79,142,247,0.08); border:1px solid rgba(79,142,247,0.2); color:var(--accent); }
   .status-msg.error { display:block; background:rgba(239,68,68,0.08); border:1px solid rgba(239,68,68,0.2); color:var(--red); }
+.status-msg.success { display:block; background:rgba(34,197,94,0.08); border:1px solid rgba(34,197,94,0.2); color:var(--green); }
   .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:16px; margin-bottom:12px; }
   .card h2 { font-size:15px; font-weight:600; margin-bottom:12px; }
   #results { display:none; }
@@ -1326,22 +1327,17 @@ function doReset() {
 function doRefresh() {
   setAllBtns(true);
   document.getElementById('refreshSpin').classList.add('spinning');
-  setStatus('loading', 'Downloading latest PDFs from Florida Lottery...');
+  setStatus('loading', 'Asking the server to check the Florida Lottery site for new JTP results...');
   results.classList.remove('show');
   pressCount = 0;
   pressHint.style.display = 'none';
   var _acR = new AbortController(); setTimeout(function(){_acR.abort();}, 10000);
+  // /refresh only queues a background scrape (returns { queued: true }); it does not return lines
   fetch('/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sid: SID }), signal: _acR.signal })
     .then(function(res) { return res.json().then(function(data) { return { ok: res.ok, data: data }; }); })
     .then(function(r) {
-      if (!r.ok) throw new Error(r.data.error || 'Download failed');
-      pressCount = 1;
-      document.getElementById('pressNum').textContent = pressCount;
-      pressHint.style.display = 'block';
-      document.getElementById('jtpEmailBlurb').style.display = 'block';
-      renderAll(r.data);
-      renderLines(r.data.lines);
-      clearStatus();
+      if (!r.ok) throw new Error(r.data.error || 'Update request failed');
+      setStatus('success', 'Update queued. New JTP results (if any) will be available in about a minute. Press Generate Lines to use them.');
     })
     .catch(function(err) { setStatus('error', 'Error: ' + err.message); })
     .finally(function() { setAllBtns(false); document.getElementById('refreshSpin').classList.remove('spinning'); });
@@ -3883,7 +3879,7 @@ function switchTab(id) {
 
     <div class="faq-item">
       <div class="faq-q">How current is the draw data?</div>
-      <div class="faq-a">The draw history is sourced directly from the <strong>official Florida Lottery PDFs</strong>. Data is refreshed automatically on the first line generation of each day, so you always see the most up-to-date results &mdash; no action needed on your part.</div>
+      <div class="faq-a">Winning numbers come from the <strong>official Florida Lottery website</strong> and are added automatically after every draw, usually within about <strong>30 minutes</strong>. Cash Pop is checked 5 and 20 minutes after each of its 5 daily draws. Late-night draws (Powerball, Mega Millions, Florida Lotto, Jackpot Triple Play, and the evening Fantasy 5 and Pick draws) are checked again at 11:35 PM, 11:50 PM and 12:10 AM ET in case the Florida Lottery posts them late.<br><br>If <strong>Check My Numbers</strong> says no draw was found for a date that has already been drawn, the results probably haven't been posted yet. Try again in a few minutes, or use the <strong>View official results</strong> link. The full draw history behind the line scoring comes from the official Florida Lottery records.</div>
     </div>
 
     <div class="faq-item">
