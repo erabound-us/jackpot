@@ -31,6 +31,9 @@ The full project reference is `.amazonq/rules/project.md` (about 140 KB, so it i
 ## Late-posting catch-up (scraping budget)
 - `runCatchup()` runs every 30 min and queues a refresh ONLY for a game whose most recent 30 min to 6 h old draw is missing. It is limited to that 6 h window per draw (max 8 extra scrapes). The user wants scraping kept to a minimum. Do not shorten the interval, widen the window or make it scrape unconditionally without asking.
 
+## Seasonal themes
+- Background themes rotate by calendar. Edit ONLY `tools/themes/build-themes.cjs` (calendar + looks), then run `node tools/themes/build-themes.cjs`. Never hand-edit the `JA-THEMES-*` blocks in `public/index.html`. Keep the whole year covered, keep themes CSS/SVG-only and small, keep particles masked behind the content column, keep `#themeScene` at `z-index:-1`. Preview with `?theme=<name>`, disable with `?theme=off`.
+
 ## Email: one daily report only
 - `runDailyReport()` sends ONE email per day at 7:00 AM ET to the `ALERT_EMAIL` secret (baysphoton2@gmail.com). This is the user's explicit preference. Do NOT add separate alert, recovery or per-event emails.
 - Never tie freshness checks to `/health`. A failing health check makes Fly restart the machine, which causes a restart loop and doesn't fix scraping.
