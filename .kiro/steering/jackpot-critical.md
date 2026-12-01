@@ -26,7 +26,10 @@ The full project reference is `.amazonq/rules/project.md` (about 140 KB, so it i
 - Keep exactly 1 machine (a volume attaches to one machine).
 
 ## User-facing text about data freshness
-- The FAQ "How current is the draw data?" answer, `RESULTS_REPLY` (shared by all 7 chatbots) and `schedulePostDrawRefreshes()` must agree. Results come from the FL Lottery website after each draw (usually ~30 min, Cash Pop 5 and 20 min after each draw, late-night re-checks at 11:35 PM, 11:50 PM and 12:10 AM ET). Never describe the data as coming from PDFs or refreshing "once a day".
+- The FAQ "How current is the draw data?" answer, `RESULTS_REPLY` (shared by all 7 chatbots) and `schedulePostDrawRefreshes()` must agree. Results come from the FL Lottery website after each draw (usually ~30 min, Cash Pop 5 and 20 min after each draw, late-night re-checks at 11:35 PM, 11:50 PM and 12:10 AM ET, plus the late-posting catch-up every 30 min for up to 6 h). Never describe the data as coming from PDFs or refreshing "once a day".
+
+## Late-posting catch-up (scraping budget)
+- `runCatchup()` runs every 30 min and queues a refresh ONLY for a game whose most recent 30 min to 6 h old draw is missing. It is limited to that 6 h window per draw (max 8 extra scrapes). The user wants scraping kept to a minimum. Do not shorten the interval, widen the window or make it scrape unconditionally without asking.
 
 ## Email: one daily report only
 - `runDailyReport()` sends ONE email per day at 7:00 AM ET to the `ALERT_EMAIL` secret (baysphoton2@gmail.com). This is the user's explicit preference. Do NOT add separate alert, recovery or per-event emails.

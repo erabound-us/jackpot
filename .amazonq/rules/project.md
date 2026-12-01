@@ -351,7 +351,7 @@ All chatbot responses MUST be conversational, not rule-dump bullet lists. The Ca
 Order: `TZ_RE` -> `TZ_REPLY`, `FL_APP_RE` -> `FL_APP_REPLY`, **`RESULTS_RE` -> `RESULTS_REPLY`** (added Nov 29 2026), then `tryWinLoss || tryReturnPct || tryContextualSpend`, then game-specific patterns.
 - `RESULTS_RE` catches "when are results updated/posted", "why can't it find my draw", "no draw found", "results missing/behind". `RESULTS_REPLY` explains: results come from the FL Lottery website automatically after every draw (usually within ~30 min), Cash Pop is checked 5 and 20 min after each draw, and late-night draws are re-checked at 11:35 PM, 11:50 PM and 12:10 AM ET. If not found, wait a few minutes or use "View official results".
 - Tested against 13 should-match and 15 should-not-match phrasings (prize, odds, cost, schedule, timezone, win/loss). Prize questions are unaffected.
-- **Keep `RESULTS_REPLY`, the FAQ "How current is the draw data?" answer and `schedulePostDrawRefreshes()` in sync.** If refresh times change, update all three.
+- **Keep `RESULTS_REPLY`, the FAQ "How current is the draw data?" answer, `schedulePostDrawRefreshes()` and the late-posting catch-up (every 30 min for up to 6 h) in sync.** If refresh times change, update all of them.
 - When adding a new chatbot, include all three shared checks.
 
 ### Key principles
@@ -900,6 +900,15 @@ All games use JSON draw caches — **no PDFs are parsed on Fly.io**. Puppeteer s
 - `deploy.ps1` aborts if the `jackpot_data` volume is missing. **Never remove `[mounts]` or `DATA_DIR`**, and never point any draw path back at `__dirname`.
 - Only one machine can attach the volume -- keep `fly scale count 1`.
 
+### Late-posting catch-up (added Dec 1 2026)
+- Why: the FL Lottery sometimes posts results long after the fixed post-draw scrapes. Cash Pop Morning 12/1/2026 (7:29 AM draw) appeared at ~8:49 AM. The fixed CP checks are only +5 and +20 min, so it would have been missing until 11:34 AM. The same gap exists for F5/Pick midday (fixed retries only at 13:10/13:25).
+- `runCatchup()` runs 3 min after startup, then every 30 min. `getCatchupTargets()` uses `CATCHUP_SCHEDULE` (ET draw times per game; Cash Pop stores the session count expected by each draw) to find, per game, the most recent draw that is 30 min to 6 h old. If it isn't in the JSON cache, it calls `enqueueRefresh(game, ...)` for that game only.
+- When nothing is missing: no Chrome, just reading the 10 JSON files. When a draw is late: one normal scrape per 30 min for that game. **Hard limit: a draw is only retried inside its 6 h window (at most 8 extra scrapes for a draw that is never posted)**, so a broken scraper or FL page change can never cause continuous scraping. The daily 7 AM report catches those.
+- All catch-up scrapes go through the refresh queue (one Chrome, dedupe, memory floor, 4-min timeout). It never edits data, restarts anything or sends email.
+- Cost: none. The Fly machine is billed per running time and size and runs 24/7 anyway, and scraping is inbound traffic (free). User requirement: keep scraping to a minimum. **Do not lower the 30-min interval or raise the 6-h window without asking.**
+- Tested: unit tests at simulated times (draw under 30 min old: nothing; late CP Morning: queued; stored: nothing; midday past 6 h: not retried; Tue JTP/MM after midnight: queued; window over: nothing; unreadable file: no crash). Against the real local files at 8:59 AM ET on 12/1 it queued exactly the missing Cash Pop Morning.
+- If draw times change, update `CATCHUP_SCHEDULE` together with `schedulePostDrawRefreshes()`, `getFreshnessStatus()`'s `WATCH_GAMES`, `RESULTS_REPLY` and the FAQ.
+
 ### OOM Safeguards for Chrome (added Nov 28 2026)
 The machine has 1024MB, and Chrome uses ~490MB across its processes, so two Chromes at once = OOM. Safeguards:
 - **Single path**: every Puppeteer job (draw scrapers AND all `forceRefreshJackpot` calls) runs through `enqueueRefresh()` / `processRefreshQueue()`. The 12 jackpot refreshes at 23:35/23:50/00:10 used a separate `_scrapeGlobalLock` that could run Chrome alongside the queue. They were moved onto the queue. Never call a scraper outside the queue.
@@ -1381,9 +1390,19 @@ Each game fetches `/latestdraw/<game>` on page load to auto-populate Check My Nu
 
 ## Backups
 Stable snapshots -> `backups/stable-YYYY-MM-DD/`
-Latest stable: `backups/stable-2026-11-29`
+Latest stable: `backups/stable-2026-12-01`
 
-What's in the latest backup (stable-2026-11-29):
+What's in the latest backup (stable-2026-12-01):
+- First daily report (12/1 7:17 AM): all games up to date. The site ran unattended Sat-Mon. Cash Pop 11/30 Late Night was posted after the 22:49 check and completed by the 07:34 run (partial-day fix working).
+- `server.js`: late-posting catch-up (`CATCHUP_SCHEDULE`, `getCatchupTargets()`, `runCatchup()`). `RESULTS_REPLY` mentions it.
+- `public/index.html`: FAQ "How current is the draw data?" mentions the catch-up.
+- Not yet deployed at backup time.
+- Observed overnight: 3 transient `net::ERR_CERT_VERIFIER_CHANGED` Chromium errors (pick2, PB jackpot). The retries succeeded and no data was lost. Watch only.
+- allaml.ai landing page (Cloudflare Worker `trademl`, in `E:\workspace\trademl\website`) redeployed Nov 29 as an app portal. See that folder's README.md.
+
+Previous stable: `backups/stable-2026-11-29`
+
+What's in backup stable-2026-11-29:
 - Deploy `e209093` (Nov 29 00:36 ET) verified on Fly: same machine `862467be4366d8`, volume remounted, all 10 caches merged with no loss, `/status` ok, the 11/28 PB/LX/CP lookups correct, `/test/f5scrape` returns 404. The 00:10 retry ran all scrapers cleanly (first scheduled run after the Chromium fix).
 - `server.js` (since that deploy, not yet deployed): `RESULTS_RE`/`RESULTS_REPLY` added to all 7 chatbots.
 - `server.js` (in deploy `e209093`): OOM safeguards, `drawDayTs()`/`newestDrawDayTs()`, scrapers saving via `mergeDrawArrays()`.

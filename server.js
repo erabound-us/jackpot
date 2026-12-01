@@ -800,7 +800,7 @@ const TZ_REPLY = 'All draw times are shown in the local timezone of the state wh
 
 // "When are results posted / why can't it find my draw" -- shared by all chatbots (results come from post-draw scrapes, see project.md)
 const RESULTS_RE = /\b(when|how (soon|long|fast|quickly))\b.{0,40}\b(results?|winning numbers|numbers|drawings?|draws?)\b.{0,30}\b(updat\w*|post\w*|show\w*|appear\w*|availab\w*|come out|added|in yet|up yet)|\b(can'?t|cannot|can not|won'?t|doesn'?t|does not|not)\b.{0,20}\b(find|show|see|load|get)\w*\b.{0,30}\b(draw|drawing|results?|winning numbers|numbers|date)|no draw found|\b(results?|winning numbers|draw)\b.{0,30}\b(not (updated|posted|showing|there|available)|missing|out of date|behind)/;
-const RESULTS_REPLY = 'Winning numbers are pulled automatically from the official Florida Lottery website after every draw, usually within about 30 minutes. Cash Pop is checked 5 and 20 minutes after each of its 5 daily draws.\n\nLate-night draws (Powerball, Mega Millions, Florida Lotto, Jackpot Triple Play, and the evening Fantasy 5 and Pick draws) can take a little longer while the Florida Lottery posts them, so we check again at 11:35 PM, 11:50 PM and 12:10 AM ET.\n\nIf Check My Numbers says no draw was found, the results probably have not been posted yet. Give it a few minutes and try again, or use the View official results link to check floridalottery.com directly.';
+const RESULTS_REPLY = 'Winning numbers are pulled automatically from the official Florida Lottery website after every draw, usually within about 30 minutes. Cash Pop is checked 5 and 20 minutes after each of its 5 daily draws.\n\nLate-night draws (Powerball, Mega Millions, Florida Lotto, Jackpot Triple Play, and the evening Fantasy 5 and Pick draws) are checked again at 11:35 PM, 11:50 PM and 12:10 AM ET.\n\nSometimes the Florida Lottery posts results late. If a draw is still missing 30 minutes after it happens, we keep checking every 30 minutes for up to 6 hours, so late results usually show up within about half an hour of being posted.\n\nIf Check My Numbers says no draw was found, the results probably have not been posted yet. Give it a little while and try again, or use the View official results link to check floridalottery.com directly.';
 const FL_APP_RE = /florida.?lottery.?app|lottery.?app|download.?app|mobile.?app|digital.?play.?slip|play.?slip|scan.?app|qr|iphone|android|app.?store|google.?play/i;
 const FL_APP_REPLY = 'Yes! The Florida Lottery app lets you create and save your favorite numbers as digital play slips. Simply enter your generated numbers into the app, then have your retailer scan the digital slip to print your paper ticket -- it\'s that easy!\n\nTip: use the Email My Lines feature to send your numbers to yourself, then enter them into the app before heading to the store.\n\nDownload the Florida Lottery app:\n- App Store (iPhone): https://apps.apple.com/us/app/flalottery/id476160599?ls=1\n- Google Play (Android): https://play.google.com/store/apps/details?id=com.flalottery.FLALOTTERY';
 
@@ -4507,5 +4507,73 @@ async function runDailyReport() {
 }
 setTimeout(runDailyReport, 5 * 60 * 1000);
 setInterval(runDailyReport, 30 * 60 * 1000);
+
+// ── Late-posting catch-up (Dec 1 2026) ─────────────────────────────────────────
+// The FL Lottery sometimes posts results well after the fixed post-draw scrapes
+// (e.g. Cash Pop Morning 12/1/2026 appeared ~80 min after the draw). Every 30 min this
+// checks, per game, whether the most recent draw that is 30 min to 6 h old is stored.
+// If it is missing, it queues that game's normal refresh. Nothing missing = no Chrome.
+// Hard limit: a draw is only retried inside its 6 h window (at most ~11 extra scrapes),
+// so a broken scraper can never cause continuous scraping. The daily report covers the rest.
+const CATCHUP_MIN_AGE = 30, CATCHUP_MAX_AGE = 6 * 60; // minutes after draw time
+const CATCHUP_SCHEDULE = {
+  jtp:          { days: [2, 5],    times: [[23, 15, null]] },
+  megamillions: { days: [2, 5],    times: [[23, 0, null]] },
+  lottox:       { days: [3, 6],    times: [[23, 15, null]] },
+  powerball:    { days: [1, 3, 6], times: [[22, 59, null]] },
+  fantasy5:     { days: null,      times: [[13, 5, 'MIDDAY'], [23, 15, 'EVENING']] },
+  pick2:        { days: null,      times: [[13, 5, 'MIDDAY'], [23, 15, 'EVENING']] },
+  pick3:        { days: null,      times: [[13, 5, 'MIDDAY'], [23, 15, 'EVENING']] },
+  pick4:        { days: null,      times: [[13, 5, 'MIDDAY'], [23, 15, 'EVENING']] },
+  pick5:        { days: null,      times: [[13, 5, 'MIDDAY'], [23, 15, 'EVENING']] },
+  cashpop:      { days: null,      times: [[7, 29, 1], [11, 29, 2], [14, 29, 3], [18, 29, 4], [22, 29, 5]] }, // 3rd = sessions expected by then
+};
+const CATCHUP_REFRESH = {
+  jtp: () => appendJtpDeltas(), megamillions: () => appendMmDeltas(), lottox: () => appendLottoXDeltas(),
+  powerball: () => appendPbDeltas(), fantasy5: () => appendFantasy5Deltas(), cashpop: () => appendCpDeltas(),
+  pick2: () => appendPickDeltas('pick2'), pick3: () => appendPickDeltas('pick3'), pick4: () => appendPickDeltas('pick4'), pick5: () => appendPickDeltas('pick5'),
+};
+function _etWallMinutes() {
+  const parts = {};
+  new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' })
+    .formatToParts(new Date()).forEach(p => { parts[p.type] = p.value; });
+  return Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour, +parts.minute) / 60000; // ET wall clock, DST-safe
+}
+// Returns [{ game, date, want }] for draws in their catch-up window that are not stored yet
+function getCatchupTargets(nowMin, readDraws) {
+  const out = [];
+  for (const [game, sch] of Object.entries(CATCHUP_SCHEDULE)) {
+    let best = null;
+    for (const back of [0, 1]) {
+      const dayStart = (Math.floor(nowMin / 1440) - back) * 1440;
+      if (sch.days && !sch.days.includes(new Date(dayStart * 60000).getUTCDay())) continue;
+      for (const [h, m, want] of sch.times) {
+        const age = nowMin - (dayStart + h * 60 + m);
+        if (age >= CATCHUP_MIN_AGE && age <= CATCHUP_MAX_AGE && (!best || age < best.age)) best = { age, dayNum: dayStart / 1440, want };
+      }
+    }
+    if (!best) continue;
+    let draws = [];
+    try { draws = readDraws(game) || []; } catch (e) { continue; } // unreadable file: leave it to the daily report
+    const sameDay = draws.slice(0, 12).filter(d => _dayNumFromDate(d.date) === best.dayNum);
+    let have;
+    if (game === 'cashpop') have = sameDay.some(d => Array.isArray(d.numbers) && d.numbers.length >= best.want);
+    else if (best.want) have = sameDay.some(d => d.drawType === best.want);
+    else have = sameDay.length > 0;
+    if (!have) out.push({ game, date: _fmtDay(best.dayNum), want: best.want });
+  }
+  return out;
+}
+function runCatchup() {
+  let targets;
+  try { targets = getCatchupTargets(_etWallMinutes(), g => JSON.parse(fs.readFileSync(path.join(DATA_DIR, g + '_draws.json'), 'utf8'))); }
+  catch (e) { console.error('Catch-up: check failed: ' + e.message); return; }
+  for (const t of targets) {
+    console.log('Catch-up: ' + t.game + ' ' + t.date + (t.want ? ' (' + t.want + (t.game === 'cashpop' ? ' sessions' : '') + ')' : '') + ' not posted yet, queued refresh');
+    enqueueRefresh(t.game, () => CATCHUP_REFRESH[t.game]().catch(() => {}));
+  }
+}
+setTimeout(runCatchup, 3 * 60 * 1000);
+setInterval(runCatchup, 30 * 60 * 1000);
 
 start().catch(err => { console.error(err); process.exit(1); });
