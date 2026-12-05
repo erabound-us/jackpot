@@ -31,6 +31,10 @@ The full project reference is `.amazonq/rules/project.md` (about 140 KB, so it i
 ## Late-posting catch-up (scraping budget)
 - `runCatchup()` runs every 30 min and queues a refresh ONLY for a game whose most recent 30 min to 6 h old draw is missing. It is limited to that 6 h window per draw (max 8 extra scrapes). The user wants scraping kept to a minimum. Do not shorten the interval, widen the window or make it scrape unconditionally without asking.
 
+## Domains (Cloudflare)
+- `jackpot.allaml.ai` goes to Fly only because the zone route `jackpot.allaml.ai/*` has NO Worker. Never delete that route or add `routes` to the trademl `wrangler.jsonc`. `allaml.ai`/`www.allaml.ai` belong to the separate `trademl` Worker (`E:\workspace\trademl\website`). After any Cloudflare change, `curl -sI https://jackpot.allaml.ai/health` must show `server: Fly`.
+- Fly log lines `client problem: invalid authority` are outside bots hitting Fly's edge. Harmless, ignore.
+
 ## Seasonal themes
 - Background themes rotate by calendar. Edit ONLY `tools/themes/build-themes.cjs` (calendar + looks), then run `node tools/themes/build-themes.cjs`. Never hand-edit the `JA-THEMES-*` blocks in `public/index.html`. Keep the whole year covered, keep themes CSS/SVG-only and small, keep particles masked behind the content column, keep `#themeScene` at `z-index:-1`. Preview with `?theme=<name>`, disable with `?theme=off`.
 

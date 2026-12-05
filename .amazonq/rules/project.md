@@ -900,6 +900,14 @@ All games use JSON draw caches — **no PDFs are parsed on Fly.io**. Puppeteer s
 - `deploy.ps1` aborts if the `jackpot_data` volume is missing. **Never remove `[mounts]` or `DATA_DIR`**, and never point any draw path back at `__dirname`.
 - Only one machine can attach the volume -- keep `fly scale count 1`.
 
+### Domains and Cloudflare (allaml.ai zone, documented Dec 2 2026)
+- DNS for `allaml.ai` is on Cloudflare (Free plan). `jackpot.allaml.ai` is a CNAME to `jackpot-ixupbg.fly.dev` (Jackpot Analyzer on Fly).
+- `allaml.ai` and `www.allaml.ai` are **Worker custom domains** of the Cloudflare Worker `trademl` (source: `E:\workspace\trademl\website`, deployed with `npx wrangler deploy`; see that folder's README.md). The Worker serves the allaml.ai landing page (app portal linking to Jackpot Analyzer and AllaML Trading), `/trading`, `/app`, `/releases` and the AllaML license/download/sync APIs. It 301-redirects every `www.allaml.ai` request to `https://allaml.ai` (path + query kept).
+- Zone Worker routes: `*.allaml.ai/*` -> trademl, and **`jackpot.allaml.ai/*` -> no Worker**. That second route is what keeps Jackpot traffic going straight to Fly. **Never delete it, and never add `routes` to the trademl `wrangler.jsonc`** (wrangler would then manage the routes and could drop it). Check: `curl -sI https://jackpot.allaml.ai/health` must show `server: Fly`.
+- Cloudflare Observability pricing (from Dec 1 2026) only meters Worker logs/traces, not page traffic. The account is on Workers Free: 0.5 GB of logs per day, ingestion just pauses when exceeded, never billed. The trademl Worker keeps `observability.enabled: true` (user decision Dec 1 2026: traffic is far below the limit). Jackpot Analyzer (Fly) is not affected.
+- Fly cost note (user is cost-sensitive): the machine is billed per running time and size (shared-cpu-1x, 1GB, always on), not per request or scrape. Keep scraping minimal anyway (see catch-up limits).
+- Harmless log noise: `proxy ... [error] client problem: invalid authority` in Fly logs comes from outside clients (bots/scanners) sending a malformed Host header. It is rejected by Fly's edge and never reaches the app. Ignore it.
+
 ### Seasonal background themes (added Dec 1 2026)
 - The user wants the site to look fresh through the year, so a background theme rotates automatically by calendar. **Single source of truth: `tools/themes/build-themes.cjs`** (calendar + every theme's look). After any edit run `node tools/themes/build-themes.cjs`. It rewrites two marked blocks in `public/index.html`: `<!-- JA-THEMES-CALENDAR:BEGIN/END -->` (head script) and `/* JA-THEMES-CSS:BEGIN/END */` (styles). **Never hand-edit those blocks.**
 - Calendar (visitor local date, inclusive, whole year covered, first match wins): holiday Dec 1-Jan 6, winter Jan 7-Feb 6 and Feb 15-Mar 9, valentine Feb 7-14, stpatrick Mar 10-17, spring Mar 18-May 20, summer May 21-Jun 27 and Jul 6-Sep 21, july4 Jun 28-Jul 5, fall Sep 22-Oct 14, halloween Oct 15-31, thanksgiving Nov 1-30. The script prints "uncovered days" and must say none.
@@ -1400,7 +1408,15 @@ Each game fetches `/latestdraw/<game>` on page load to auto-populate Check My Nu
 
 ## Backups
 Stable snapshots -> `backups/stable-YYYY-MM-DD/`
-Latest stable: `backups/stable-2026-12-01`
+Latest stable: `backups/stable-2026-12-02`
+
+What's in the latest backup (stable-2026-12-02):
+- Everything deployed and verified on Fly. Deploy `4dc4ede` (Dec 1 09:26 ET, v198): late-posting catch-up + FAQ/assistant text. Deploy `f10d817` (Dec 1 12:09 ET, v199): seasonal themes (holiday theme live). Both: same machine, volume remounted, caches merged with no loss, health passing, no page errors.
+- Overnight Dec 1-2: all games current. JTP, MM, F5, Pick 2-5 Evening 12/1 and CP were all added by the regular post-draw runs. CP Late Night 12/1 was posted late again and picked up by the catch-up check at 00:10 ET (first real catch-up success). No Chromium failures, memory warnings, timeouts or restarts.
+- `project.md`: new "Domains and Cloudflare" section (www redirect, Worker custom domains, `jackpot.allaml.ai/*` route exclusion, Observability pricing decision, harmless `invalid authority` log noise).
+- Also includes the allaml.ai Worker source (`allaml-website/`) with the www redirect (Worker version `e022c971`).
+
+Previous stable: `backups/stable-2026-12-01`
 
 What's in the latest backup (stable-2026-12-01):
 - First daily report (12/1 7:17 AM): all games up to date. The site ran unattended Sat-Mon. Cash Pop 11/30 Late Night was posted after the 22:49 check and completed by the 07:34 run (partial-day fix working).

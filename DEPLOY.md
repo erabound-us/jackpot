@@ -16,6 +16,14 @@ Browser → jackpot.allaml.ai → Fly.io (Docker, node server.js, port 8080)
 - `deploy.ps1` stops if the volume is missing. Recreate it with: `fly volumes create jackpot_data -r iad -s 1 -a jackpot-ixupbg`
 - Keep exactly 1 machine (a volume attaches to one machine).
 
+## Domains (Cloudflare)
+- `jackpot.allaml.ai` -> CNAME to `jackpot-ixupbg.fly.dev`. The zone route `jackpot.allaml.ai/*` has no Worker on purpose: it keeps Jackpot traffic going to Fly. Don't remove it.
+- `allaml.ai` and `www.allaml.ai` are served by the separate Cloudflare Worker `trademl` (`E:\workspace\trademl\website`). `www` redirects to `allaml.ai`. Deploying Jackpot Analyzer never touches it.
+
+## Seasonal themes
+- The background theme changes automatically by date. To change a theme or the calendar, edit `tools\themes\build-themes.cjs`, run `node tools\themes\build-themes.cjs`, then stage `public/index.html` and deploy.
+- Preview any theme with `https://jackpot.allaml.ai/?theme=halloween` (or another name). `?theme=off` hides it.
+
 ## Monitoring (added Nov 28 2026)
 - `https://jackpot.allaml.ai/status` shows, for each game, the latest draw stored vs the draw expected.
 - A daily report email at 7:00 AM ET goes to the `ALERT_EMAIL` secret (`baysphoton2@gmail.com`). It's the only email the site sends: at most one per day, and the subject says whether any game is not updating.

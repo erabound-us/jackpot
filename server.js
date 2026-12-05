@@ -533,6 +533,26 @@ async function runAnalysis(count = 6, sid = null) {
 
 // ── Routes ────────────────────────────────────────────────────────────────────
 
+app.get('/robots.txt', (req, res) => {
+  res.type('text/plain');
+  res.send('User-agent: *\nAllow: /\nSitemap: https://jackpot.allaml.ai/sitemap.xml\n');
+});
+
+app.get('/sitemap.xml', (req, res) => {
+  const today = new Date().toISOString().slice(0, 10);
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>https://jackpot.allaml.ai/</loc>
+    <lastmod>${today}</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>1.0</priority>
+  </url>
+</urlset>`;
+  res.set('Cache-Control', 'public, max-age=3600');
+  res.type('application/xml').send(xml);
+});
+
 app.get('/', (req, res) => { res.set('Cache-Control', 'no-cache'); res.sendFile(path.join(__dirname, 'public', 'index.html')); });
 
 app.get('/nextdraw', (req, res) => res.json(getNextDraw()));
