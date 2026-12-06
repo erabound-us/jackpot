@@ -619,7 +619,7 @@ async function runAnalysis(count = 6, sid = null, opts = {}) {
     totalDraws:    draws.length,
     nextDraw:      getNextDraw(),
     recentHistory: draws.slice(0, 10),
-    lines:         lines.map((l, i) => ({ line: i + 1, numbers: l.nums, score: Math.round(l.score * 10) / 10 })),
+    lines:         lines.map((l, i) => ({ line: i + 1, numbers: l.nums, score: Math.round(l.score * 10) / 10, experimental: !!l.experimental })),
     topNumbers:    freqStats.slice(0, 10),
     bottomNumbers: freqStats.slice(-10).reverse(),
     lastUpdated:   draws[0] ? draws[0].date : 'unknown'
@@ -1480,7 +1480,7 @@ async function runAnalysisLottoX(count = 6, sid = null, opts = {}) {
   return {
     totalDraws: draws.length, nextDraw: getNextDrawLottoX(),
     recentHistory: draws.slice(0, 10),
-    lines: lines.map((l, i) => ({ line: i + 1, numbers: l.nums, score: Math.round(l.score * 10) / 10 })),
+    lines: lines.map((l, i) => ({ line: i + 1, numbers: l.nums, score: Math.round(l.score * 10) / 10, experimental: l.experimental || false })),
     topNumbers: freqStats.slice(0, 10), bottomNumbers: freqStats.slice(-10).reverse(),
     lastUpdated: draws[0] ? draws[0].date : 'unknown'
   };
@@ -2173,7 +2173,7 @@ async function runAnalysisFantasy5(count = 6, sid = null, opts = {}) {
     totalDraws: draws.length,
     nextDraw: getNextDrawFantasy5(),
     recentHistory: draws.slice(0, 10),
-    lines: lines.map((l, i) => ({ line: i + 1, numbers: l.nums, score: Math.round(l.score * 10) / 10 })),
+    lines: lines.map((l, i) => ({ line: i + 1, numbers: l.nums, score: Math.round(l.score * 10) / 10, experimental: l.experimental || false })),
     topNumbers: freqStats.slice(0, 10),
     bottomNumbers: freqStats.slice(-10).reverse(),
     lastUpdated: draws[0] ? draws[0].date : 'unknown'
@@ -3806,7 +3806,7 @@ async function runAnalysisPowerball(count, sid, opts = {}) {
   return {
     totalDraws: draws.length, nextDraw: getNextDrawPowerball(),
     recentHistory: draws.slice(0, 10),
-    lines: lines.map((l, i) => ({ line: i + 1, numbers: l.nums, powerball: l.powerball, score: Math.round(l.score * 10) / 10 })),
+    lines: lines.map((l, i) => ({ line: i + 1, numbers: l.nums, powerball: l.powerball, score: Math.round(l.score * 10) / 10, experimental: l.experimental || false })),
     topNumbers: freqStats.slice(0, 10), bottomNumbers: freqStats.slice(-10).reverse(),
     topPowerballs: pbFreqStats.slice(0, 5),
     lastUpdated: draws[0] ? draws[0].date : 'unknown'
@@ -4207,7 +4207,7 @@ async function runAnalysisMegaMillions(count, sid, opts = {}) {
   return {
     totalDraws: draws.length, nextDraw: getNextDrawMegaMillions(),
     recentHistory: draws.slice(0, 10),
-    lines: lines.map((l, i) => ({ line: i + 1, numbers: l.nums, megaball: l.megaball, score: Math.round(l.score * 10) / 10 })),
+    lines: lines.map((l, i) => ({ line: i + 1, numbers: l.nums, megaball: l.megaball, score: Math.round(l.score * 10) / 10, experimental: l.experimental || false })),
     topNumbers: freqStats.slice(0, 10), bottomNumbers: freqStats.slice(-10).reverse(),
     topMegaballs: mbFreqStats.slice(0, 5),
     lastUpdated: draws[0] ? draws[0].date : 'unknown'
