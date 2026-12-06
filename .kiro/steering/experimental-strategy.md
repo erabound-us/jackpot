@@ -9,10 +9,39 @@ standard generator. It does NOT replace the normal scoring — it takes the norm
 output lines and replaces the 2 most statistically common numbers per line with
 numbers chosen by the minimum-competition strategy below.
 
-The UI label is deliberately vague ("Experimental — combines various strategies to
-optimize hit ratio"). Do NOT expose the strategy name, formula, or scoring weights
-in any user-facing text, tooltip, or documentation. The goal is to protect the
-approach from being reverse-engineered by lottery operators or scrapers.
+## UI rules (as of v207 — do not change without updating this doc)
+
+- The checkbox appears **below** the Generate Lines button on every game panel.
+- Label text: `⚙ Experimental` in muted color. No badge, no OPT-IN text.
+- The full disclaimer is shown **only on hover** via the native browser `title`
+  attribute. No visible tooltip div, no always-visible text.
+- Disclaimer text (exact — do not paraphrase in UI):
+  > ⚠️ Experimental feature. This applies additional multi-strategy analysis to
+  > refine your lines. The specific methodology is not disclosed. For entertainment
+  > only — results are not predictions. By enabling this feature you acknowledge it
+  > is experimental and for entertainment purposes only. It does not guarantee or
+  > improve your odds of winning. Lottery outcomes are random.
+- Checkbox ID pattern: `{prefix}ExpCb` (jtpExpCb, lxExpCb, cpExpCb, pbExpCb,
+  mmExpCb, f5ExpCb, pickExpCb).
+- Accent color: `#00c9a7` (teal) — used for checkbox accent, exp line cards,
+  and Pick digit ball color when experimental is active.
+
+## FAQ (as of v207)
+A FAQ entry "What is the Experimental feature?" exists in the FAQ modal.
+It explains: opt-in, off by default, methodology not disclosed, does not improve
+odds, entertainment only. Do not remove or alter the disclaimer language.
+
+## Payout assistant (chatReply) — all 7 games
+Every `chatReply*` function handles questions matching:
+`/experimental|exp mode|exp feature|what.{0,10}experimental|how.{0,10}experimental/`
+Response is consistent across all games: opt-in, methodology undisclosed, does
+not improve odds, entertainment only. When adding a new game, copy this pattern.
+
+## Strategy protection
+The UI label is deliberately vague. Do NOT expose the strategy name, formula, or
+scoring weights in any user-facing text, tooltip, FAQ, or chatReply response.
+The goal is to protect the approach from being reverse-engineered by lottery
+operators or scrapers.
 
 ---
 
@@ -109,10 +138,17 @@ before the feature is considered complete. Checklist:
      `"experimental": true` in the response.
 
 4. **Add the UI checkbox:**
-   - Copy the `.exp-wrap` / `.exp-label` block from any existing game section.
+   - Copy the `.exp-wrap` block from any existing game — it is a single `<div>`
+     line placed **immediately after** the generate button.
+   - Structure: `<div class="exp-wrap" style="margin:6px 0 0;text-align:center;">`
+     containing a `<label>` with `title="{TOOLTIP}"` (full disclaimer text from
+     the UI rules section above), checkbox with `id="{prefix}ExpCb"` and
+     `accent-color:#00c9a7`, and `<span>⚙ Experimental</span>`.
    - ID pattern: `{prefix}ExpCb` (e.g. `jtpExpCb`, `lxExpCb`, `pbExpCb`).
-   - Tooltip text must stay vague — do not describe the strategy.
+   - No OPT-IN badge. No always-visible tooltip div. Hover only via `title`.
    - Patch the fetch call to append `+(document.getElementById('{prefix}ExpCb').checked?'&experimental=1':'')`.
+   - Add experimental Q&A to the game's `chatReply*` function (see Payout
+     assistant section above for the exact regex and response text).
 
 5. **Visual indicator:**
    - Pool-based games: the `line-card` gets class `exp` (teal border/background).

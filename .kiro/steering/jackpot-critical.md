@@ -5,6 +5,16 @@ inclusion: always
 
 The full project reference is `.amazonq/rules/project.md` (about 140 KB, so it isn't auto-included). Read the relevant section before changing scrapers, deploy, data files or email. The rules below are the ones whose violation has caused outages.
 
+## SEO — do not break these
+
+- **Title and meta description are in `public/index.html`** — the only copy. They target Florida Lottery game names (Jackpot Triple Play, Powerball, Mega Millions, Fantasy 5, Florida Lotto, Cash Pop, Pick 2–5). Do not shorten or genericise them.
+- **`/robots.txt` and `/sitemap.xml`** are served by `server.js` routes added 2026-12-05. Do not remove them. `sitemap.xml` returns today's date as `lastmod` dynamically.
+- **Canonical tag** is `https://jackpot.allaml.ai` — keep it on any redesign.
+- **Structured data (JSON-LD)** in `<head>` tells Google it is a free web app. Keep it on any redesign.
+- **Cross-link to AllaML Trading** lives in the disclaimer section footer. Keep it.
+- **Google Search Console** property `jackpot.allaml.ai` was verified and sitemap submitted 2026-12-06. Check Search Console in a few days — Coverage should show pages indexed, Performance shows impressions once Google serves results.
+- After any deploy that changes `public/index.html` or `server.js`, confirm `/robots.txt` and `/sitemap.xml` still return 200 and valid content.
+
 ## The site must run fully unattended, 24x7
 - Live site: https://jackpot.allaml.ai (Fly.io app `jackpot-ixupbg`, 1 machine, region `iad`).
 - New draw results arrive ONLY through post-draw Puppeteer scrapes of floridalottery.com running on Fly. If scraping breaks, the site silently goes stale.
@@ -45,6 +55,13 @@ The full project reference is `.amazonq/rules/project.md` (about 140 KB, so it i
 ## Deploying
 - `.\deploy.ps1` commits whatever is STAGED (it does not run `git add`), checks the volume exists, then runs `fly deploy`. Stage changed files first.
 - Do not run `fly deploy` from an agent without the user's go-ahead.
+
+## Experimental mode
+- Full rules in `.kiro/steering/experimental-strategy.md` (always-included).
+- Every game panel has an `⚙ Experimental` checkbox **below** the Generate button.
+- Hover-only tooltip via `title` attribute — no always-visible text.
+- Strategy is never described in user-facing text. Methodology is not disclosed.
+- When adding a new game, wiring experimental mode is mandatory before ship.
 
 ## Data rules
 - All dates use 4-digit years (`MM/DD/YYYY`). Twice-daily games use `drawType` `MIDDAY`/`EVENING`.
