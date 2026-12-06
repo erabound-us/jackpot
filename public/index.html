@@ -1193,6 +1193,9 @@
     <div id="pickCostBreakdown" style="font-size:12px;color:var(--muted);"></div>
     <div id="pickCostTotal" style="font-size:18px;font-weight:800;color:var(--accent);"></div>
   </div>
+  <div class="exp-wrap"><label class="exp-label" title="Experimental: applies additional analysis on top of standard generation. For experimental purposes only — combines various strategies to optimize hit ratio. Results may vary. Use at your own discretion.">
+    <input type="checkbox" id="pickExpCb" style="width:14px;height:14px;accent-color:#00c9a7;"> <span style="font-size:13px;color:var(--muted);">&#9881; Experimental <span style="font-size:11px;color:#e67e22;font-weight:600;">(Beta)</span></span>
+  </label></div>
   <button class="generate-btn" id="pickGenBtn" onclick="pickGenerate()">&#127922; Generate Lines</button>
   <div class="status-msg" id="pickStatusMsg" style="display:none;"></div>
   <div id="pickResults" style="display:none;margin-top:4px;">
@@ -3125,7 +3128,7 @@ function pickGenerate() {
   btn.disabled=true; btn.textContent='Generating...';
   var count=Math.min(Math.max(parseInt(document.getElementById('pickLineCount').value)||6,1),100);
   var _ac=new AbortController();setTimeout(function(){_ac.abort();},30000);
-  fetch('/analyze/pick?game='+pickGame+'&count='+count+'&sid='+SID,{signal:_ac.signal})
+  fetch('/analyze/pick?game='+pickGame+'&count='+count+'&sid='+SID+(document.getElementById('pickExpCb').checked?'&experimental=1':''),{signal:_ac.signal})
     .then(function(res){return res.json().then(function(data){return{ok:res.ok,data:data};});})
     .then(function(r){
       if (!r.ok) throw new Error(r.data.error||'Server error');
@@ -3151,9 +3154,9 @@ function pickGenerate() {
 function pickRenderLines(data) {
   var html='';
   data.lines.forEach(function(l,i){
-    var color=i===0?'var(--yellow)':'var(--accent)';
+    var color=l.experimental?'#00c9a7':(i===0?'var(--yellow)':'var(--accent)');
     html+='<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">';
-    html+='<span style="font-size:11px;color:'+(i===0?'var(--yellow)':'var(--muted)')+';min-width:50px;font-weight:700;">'+(i===0?'BEST:':'Line '+(i+1)+':')+'</span>';
+    html+='<span style="font-size:11px;color:'+(l.experimental?'#00c9a7':(i===0?'var(--yellow)':'var(--muted)'))+';min-width:50px;font-weight:700;">'+(i===0?'BEST:':'Line '+(i+1)+':')+'</span>';
     html+='<div style="display:flex;gap:5px;">';
     l.digits.forEach(function(d){
       html+='<div style="width:36px;height:36px;line-height:36px;text-align:center;border-radius:8px;background:'+color+';color:#000;font-weight:700;font-size:16px;">'+d+'</div>';

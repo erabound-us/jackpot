@@ -3237,6 +3237,25 @@ function generatePickLines(draws, numDigits, count, seenLines) {
   return lines.slice(0, count);
 }
 
+function generateExperimentalPick(lines, draws, numDigits) {
+  // Experimental: targets digits that appear in the middle-frequency zone
+  // per position across recent draws — avoids both over-hot and cold digits
+  const recentDraws = draws.slice(0, Math.min(100, draws.length));
+  const posFreq = Array.from({length: numDigits}, () => Array(10).fill(0));
+  recentDraws.forEach(d => d.digits.forEach((dig, pos) => { posFreq[pos][dig]++; }));
+  return lines.map(function(line) {
+    const digits = Array.from({length: numDigits}, function(_, pos) {
+      const freq = posFreq[pos];
+      const sorted = freq.map((c,d) => ({d,c})).sort((a,b) => b.c - a.c);
+      const lo = Math.floor(sorted.length * 0.25);
+      const hi = Math.floor(sorted.length * 0.75);
+      const mid = sorted.slice(lo, hi);
+      return mid[Math.floor(Math.random() * mid.length)].d;
+    });
+    return Object.assign({}, line, { digits, experimental: true });
+  });
+}
+
 function getNextDrawPick() {
   // Same schedule as Fantasy 5: Midday 1:05 PM, Evening 11:15 PM ET, every day
   const nowET = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/New_York' }));
@@ -3455,6 +3474,11 @@ app.get('/analyze/pick', async (req, res) => {
     const sess = sid ? getSession(sid) : { lines: new Set() };
     const lines = generatePickLines(draws, numDigits, count, sess.lines);
     lines.forEach(l => sess.lines.add(l.digits.join('')));
+    const expPick = req.query.experimental === '1';
+    if (expPick) {
+      var expLines = generateExperimentalPick(lines, draws, numDigits);
+      expLines.forEach(function(s,i){ lines[i].digits = s.digits; lines[i].experimental = true; });
+    }
     // Positional frequency stats
     const posFreq = Array.from({length: numDigits}, () => Array(10).fill(0));
     draws.forEach(d => d.digits.forEach((dig, pos) => { posFreq[pos][dig]++; }));
@@ -3462,7 +3486,7 @@ app.get('/analyze/pick', async (req, res) => {
       game, numDigits, totalDraws: draws.length,
       nextDraw: getNextDrawPick(),
       recentHistory: draws.slice(0, 10),
-      lines: lines.map((l, i) => ({ line: i+1, digits: l.digits, score: Math.round(l.score * 10) / 10 })),
+      lines: lines.map((l, i) => ({ line: i+1, digits: l.digits, score: Math.round(l.score * 10) / 10, experimental: l.experimental || false })),
       posFreq,
       lastUpdated: draws[0] ? draws[0].date : 'unknown'
     });
