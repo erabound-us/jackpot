@@ -1803,7 +1803,23 @@ async function runAnalysisCashPop(count = 5, sid = null, opts = {}) {
   draws.forEach(d => d.numbers.forEach(n => { freq[n] = (freq[n] || 0) + 1; }));
   const sess = sid ? getSession(sid) : { lines: new Set() };
   const expMode = !!(opts && opts.experimental);
+  // Minimum-competition strategy for experimental mode:
+  // target mid-frequency band (p25-p75), penalise sticky/popular numbers
+  const cpCounts = Array.from({length:15},(_,i)=>freq[i+1]||0).sort((a,b)=>a-b);
+  const cpP25 = cpCounts[Math.floor(cpCounts.length*0.25)];
+  const cpP75 = cpCounts[Math.floor(cpCounts.length*0.75)];
+  const cpSticky = [1,3,5,7,10,13,15];
   const numbers = Array.from({ length: 15 }, (_, i) => i + 1)
+    .map(n => {
+      var base = scoreCashPop(n, freq, draws, draws.length) - (sess.lines.has(String(n)) ? 30 : 0) + Math.random() * 2;
+      if (expMode) {
+        var f = freq[n] || 0;
+        if (f >= cpP25 && f <= cpP75) base += 40;  // mid-band bonus
+        else base -= 20;                             // hot/cold penalty
+        if (cpSticky.indexOf(n) > -1) base -= 20;   // sticky number penalty
+      }
+      return { n, score: base };
+    })
     .map(n => { var base = scoreCashPop(n, freq, draws, draws.length) - (sess.lines.has(String(n)) ? 30 : 0) + Math.random() * 5; if (expMode) base = 100 - base; return { n, score: base }; })
     .sort((a, b) => b.score - a.score)
     .slice(0, Math.min(count, 15))
@@ -3238,21 +3254,65 @@ function generatePickLines(draws, numDigits, count, seenLines) {
 }
 
 function generateExperimentalPick(lines, draws, numDigits) {
-  // Experimental: targets digits that appear in the middle-frequency zone
-  // per position across recent draws — avoids both over-hot and cold digits
-  const recentDraws = draws.slice(0, Math.min(100, draws.length));
-  const posFreq = Array.from({length: numDigits}, () => Array(10).fill(0));
-  recentDraws.forEach(d => d.digits.forEach((dig, pos) => { posFreq[pos][dig]++; }));
+  // Minimum-competition strategy for Pick games:
+  // 1. Mid-frequency band per position (p25-p75) — avoids hot/cold extremes
+  // 2. Pair co-occurrence penalty — prefer digit combos that rarely appear together
+  // 3. Sticky digit penalty — avoid 0, 7 (psychologically popular picks)
+  // 4. Spread enforcement — avoid all-same or sequential runs
+  const recentDraws = draws.slice(0, Math.min(150, draws.length));
+  const posFreq = Array.from({length: numDigits}, function() { return Array(10).fill(0); });
+  recentDraws.forEach(function(d) { d.digits.forEach(function(dig, pos) { posFreq[pos][dig]++; }); });
+
+  // Build positional pair co-occurrence (pos_i digit_a + pos_j digit_b)
+  const pairCount = {};
+  recentDraws.forEach(function(d) {
+    for (var i = 0; i < numDigits; i++)
+      for (var j = i + 1; j < numDigits; j++) {
+        var k = i + ':' + d.digits[i] + '-' + j + ':' + d.digits[j];
+        pairCount[k] = (pairCount[k] || 0) + 1;
+      }
+  });
+
+  var stickyDigits = [0, 7]; // most commonly played digits in Pick games
+
   return lines.map(function(line) {
-    const digits = Array.from({length: numDigits}, function(_, pos) {
-      const freq = posFreq[pos];
-      const sorted = freq.map((c,d) => ({d,c})).sort((a,b) => b.c - a.c);
-      const lo = Math.floor(sorted.length * 0.25);
-      const hi = Math.floor(sorted.length * 0.75);
-      const mid = sorted.slice(lo, hi);
-      return mid[Math.floor(Math.random() * mid.length)].d;
+    var digits = Array.from({length: numDigits}, function(_, pos) {
+      var freq = posFreq[pos];
+      var sorted = freq.map(function(c, d) { return {d: d, c: c}; }).sort(function(a, b) { return b.c - a.c; });
+      var lo = Math.floor(sorted.length * 0.25);
+      var hi = Math.floor(sorted.length * 0.75);
+      var mid = sorted.slice(lo, hi);
+
+      // Score each mid-band candidate
+      mid = mid.map(function(entry) {
+        var score = 0;
+        // Sticky digit penalty
+        if (stickyDigits.indexOf(entry.d) > -1) score -= 15;
+        // Pair co-occurrence penalty with already-chosen digits (not yet chosen here,
+        // so we use the original line's digits as a proxy for context)
+        line.digits.forEach(function(existingDig, existingPos) {
+          if (existingPos === pos) return;
+          var k = Math.min(pos, existingPos) + ':' + (pos < existingPos ? entry.d : existingDig) +
+                  '-' + Math.max(pos, existingPos) + ':' + (pos < existingPos ? existingDig : entry.d);
+          score -= (pairCount[k] || 0) * 2; // penalise common pairs
+        });
+        return { d: entry.d, score: score };
+      });
+
+      mid.sort(function(a, b) { return b.score - a.score; });
+      // Pick from top half of scored candidates with slight randomness
+      var topHalf = mid.slice(0, Math.max(1, Math.floor(mid.length / 2)));
+      return topHalf[Math.floor(Math.random() * topHalf.length)].d;
     });
-    return Object.assign({}, line, { digits, experimental: true });
+
+    // Spread enforcement: if all digits are within a 3-range, nudge one
+    var mn = Math.min.apply(null, digits), mx = Math.max.apply(null, digits);
+    if (mx - mn < 3 && numDigits > 2) {
+      var nudgePos = Math.floor(Math.random() * numDigits);
+      digits[nudgePos] = (digits[nudgePos] + 4 + Math.floor(Math.random() * 3)) % 10;
+    }
+
+    return Object.assign({}, line, { digits: digits, experimental: true });
   });
 }
 
