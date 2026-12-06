@@ -1820,7 +1820,6 @@ async function runAnalysisCashPop(count = 5, sid = null, opts = {}) {
       }
       return { n, score: base };
     })
-    .map(n => { var base = scoreCashPop(n, freq, draws, draws.length) - (sess.lines.has(String(n)) ? 30 : 0) + Math.random() * 5; if (expMode) base = 100 - base; return { n, score: base }; })
     .sort((a, b) => b.score - a.score)
     .slice(0, Math.min(count, 15))
     .map(x => x.n)
