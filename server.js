@@ -1476,6 +1476,10 @@ async function runAnalysisLottoX(count = 6, sid = null, opts = {}) {
   const sess = sid ? getSession(sid) : { lines: new Set() };
   const lines = generateLottoXLines(freq, draws, count, sess.lines);
   lines.forEach(l => sess.lines.add(l.nums.join(',')));
+  if (opts.experimental) {
+    var expLines = generateExperimental(lines, freq, draws, 53, 6);
+    expLines.forEach(function(s,i){ lines[i].nums = s.nums; lines[i].experimental = true; });
+  }
   const freqStats = Object.entries(freq).map(([n, c]) => ({ number: parseInt(n), count: c })).sort((a, b) => b.count - a.count);
   return {
     totalDraws: draws.length, nextDraw: getNextDrawLottoX(),
@@ -2168,6 +2172,10 @@ async function runAnalysisFantasy5(count = 6, sid = null, opts = {}) {
   const sess = sid ? getSession(sid) : { lines: new Set() };
   const lines = generateFantasy5Lines(freq, draws, count, sess.lines);
   lines.forEach(l => sess.lines.add(l.nums.join(',')));
+  if (opts.experimental) {
+    var expLines = generateExperimental(lines, freq, draws, 36, 5);
+    expLines.forEach(function(s,i){ lines[i].nums = s.nums; lines[i].experimental = true; });
+  }
   const freqStats = Object.entries(freq).map(([n, c]) => ({ number: parseInt(n), count: c })).sort((a, b) => b.count - a.count);
   return {
     totalDraws: draws.length,
