@@ -921,6 +921,8 @@ const FL_APP_REPLY = 'Yes! The Florida Lottery app lets you create and save your
 
 function chatReply(question, context) {
   const q = question.toLowerCase().trim();
+  if (/experimental|exp mode|exp feature|what.{0,10}experimental|how.{0,10}experimental/.test(q))
+    return 'The Experimental checkbox (below the Generate button) applies additional analysis on top of the standard generator. It is opt-in and off by default.\n\nThe specific methodology is not disclosed. It does not improve your odds of winning — lottery draws are random. For entertainment purposes only.';
   if (TZ_RE.test(q)) return TZ_REPLY;
   if (FL_APP_RE.test(q)) return FL_APP_REPLY;
   if (RESULTS_RE.test(q)) return RESULTS_REPLY;
@@ -1492,6 +1494,8 @@ async function runAnalysisLottoX(count = 6, sid = null, opts = {}) {
 
 function chatReplyLottoX(question, context) {
   const q = question.toLowerCase().trim();
+  if (/experimental|exp mode|exp feature|what.{0,10}experimental|how.{0,10}experimental/.test(q))
+    return 'The Experimental checkbox (below the Generate button) applies additional analysis on top of the standard generator. It is opt-in and off by default.\n\nThe specific methodology is not disclosed. It does not improve your odds of winning — lottery draws are random. For entertainment purposes only.';
   if (TZ_RE.test(q)) return TZ_REPLY;
   if (FL_APP_RE.test(q)) return FL_APP_REPLY;
   if (RESULTS_RE.test(q)) return RESULTS_REPLY;
@@ -1878,6 +1882,8 @@ app.post('/check/cashpop', (req, res) => {
 
 function chatReplyCashPop(question, context) {
   const q = question.toLowerCase().trim();
+  if (/experimental|exp mode|exp feature|what.{0,10}experimental|how.{0,10}experimental/.test(q))
+    return 'The Experimental checkbox (below the Generate button) applies additional analysis on top of the standard generator. It is opt-in and off by default.\n\nThe specific methodology is not disclosed. It does not improve your odds of winning — lottery draws are random. For entertainment purposes only.';
   if (TZ_RE.test(q)) return TZ_REPLY;
   if (FL_APP_RE.test(q)) return FL_APP_REPLY;
   if (RESULTS_RE.test(q)) return RESULTS_REPLY;
@@ -2205,6 +2211,8 @@ async function runAnalysisFantasy5(count = 6, sid = null, opts = {}) {
 
 function chatReplyFantasy5(question, context) {
   const q = question.toLowerCase().trim();
+  if (/experimental|exp mode|exp feature|what.{0,10}experimental|how.{0,10}experimental/.test(q))
+    return 'The Experimental checkbox (below the Generate button) applies additional analysis on top of the standard generator. It is opt-in and off by default.\n\nThe specific methodology is not disclosed. It does not improve your odds of winning — lottery draws are random. For entertainment purposes only.';
   if (TZ_RE.test(q)) return TZ_REPLY;
   if (FL_APP_RE.test(q)) return FL_APP_REPLY;
   if (RESULTS_RE.test(q)) return RESULTS_REPLY;
@@ -3401,6 +3409,8 @@ function checkPickWin(played, drawn, fb, playType, game, playAmount) {
 
 function chatReplyPick(question, context) {
   const q = question.toLowerCase().trim();
+  if (/experimental|exp mode|exp feature|what.{0,10}experimental|how.{0,10}experimental/.test(q))
+    return 'The Experimental checkbox (below the Generate button) applies additional analysis on top of the standard generator. It is opt-in and off by default.\n\nThe specific methodology is not disclosed. It does not improve your odds of winning — lottery draws are random. For entertainment purposes only.';
   if (TZ_RE.test(q)) return TZ_REPLY;
   if (FL_APP_RE.test(q)) return FL_APP_REPLY;
   if (RESULTS_RE.test(q)) return RESULTS_REPLY;
@@ -3906,6 +3916,8 @@ async function runAnalysisPowerball(count, sid, opts = {}) {
 
 function chatReplyPowerball(question, context) {
   const q = question.toLowerCase().trim();
+  if (/experimental|exp mode|exp feature|what.{0,10}experimental|how.{0,10}experimental/.test(q))
+    return 'The Experimental checkbox (below the Generate button) applies additional analysis on top of the standard generator. It is opt-in and off by default.\n\nThe specific methodology is not disclosed. It does not improve your odds of winning — lottery draws are random. For entertainment purposes only.';
   if (TZ_RE.test(q)) return TZ_REPLY;
   if (FL_APP_RE.test(q)) return FL_APP_REPLY;
   if (RESULTS_RE.test(q)) return RESULTS_REPLY;
@@ -4307,6 +4319,8 @@ async function runAnalysisMegaMillions(count, sid, opts = {}) {
 
 function chatReplyMegaMillions(question, context) {
   const q = question.toLowerCase().trim();
+  if (/experimental|exp mode|exp feature|what.{0,10}experimental|how.{0,10}experimental/.test(q))
+    return 'The Experimental checkbox (below the Generate button) applies additional analysis on top of the standard generator. It is opt-in and off by default.\n\nThe specific methodology is not disclosed. It does not improve your odds of winning — lottery draws are random. For entertainment purposes only.';
   if (TZ_RE.test(q)) return TZ_REPLY;
   if (FL_APP_RE.test(q)) return FL_APP_REPLY;
   if (RESULTS_RE.test(q)) return RESULTS_REPLY;
