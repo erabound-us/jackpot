@@ -106,7 +106,18 @@
   .badge.blue { background:rgba(79,142,247,0.15); color:var(--accent); }
   .updated-label { font-size:11px; color:var(--muted); margin-bottom:10px; }
   .line-card { background:var(--bg); border:1px solid var(--border); border-radius:10px; padding:12px 14px; margin-bottom:8px; display:flex; align-items:center; gap:12px; transition:opacity 0.15s; }
-  .line-card.best { border-color:var(--yellow); background:rgba(245,158,11,0.05); }
+  .line-card.best {
+  /* ── Experimental mode ───────────────────────────────────────────────── */
+  .exp-wrap { margin: 8px 0 2px; }
+  .exp-label { display:flex; align-items:center; gap:8px; font-size:12px; color:var(--muted); cursor:pointer; user-select:none; padding:6px 10px; background:rgba(20,184,166,0.07); border:1px solid rgba(20,184,166,0.22); border-radius:8px; transition:border-color .15s; }
+  .exp-label:hover { border-color:rgba(20,184,166,0.5); }
+  .exp-label input[type=checkbox] { width:15px; height:15px; cursor:pointer; accent-color:#14b8a6; flex-shrink:0; }
+  .exp-label .exp-title { color:#2dd4bf; font-weight:700; }
+  .exp-label .exp-badge { font-size:9px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:#0d9488; background:rgba(20,184,166,0.15); border:1px solid rgba(20,184,166,0.3); border-radius:3px; padding:1px 5px; margin-left:2px; }
+  .exp-tip { font-size:11px; color:var(--muted); line-height:1.55; padding:8px 11px; background:rgba(20,184,166,0.07); border-left:3px solid #14b8a6; border-radius:4px; margin-top:5px; display:none; }
+  .exp-tip.show { display:block; }
+  .line-card.exp { border-color:#14b8a6 !important; background:rgba(20,184,166,0.06) !important; }
+  .exp-line-label { color:#2dd4bf; font-weight:700; font-size:10px; text-transform:uppercase; } border-color:var(--yellow); background:rgba(245,158,11,0.05); }
   .line-card.fading { opacity:0; }
   .line-label { font-size:11px; font-weight:700; color:var(--muted); text-transform:uppercase; min-width:38px; }
   .line-card.best .line-label { color:var(--yellow); }
@@ -349,6 +360,7 @@
     <div id="jtpCostBreakdown" style="font-size:12px;color:var(--muted);"></div>
     <div id="jtpCostTotal" style="font-size:18px;font-weight:800;color:var(--accent);"></div>
   </div>
+  <div class="exp-wrap"><label class="exp-label" title="Experimental: applies additional analysis on top of standard generation to target combinations that may be statistically underrepresented across all player groups. For entertainment only — does not improve your odds. By enabling this feature you acknowledge it is experimental and for entertainment purposes only. It does not guarantee or improve your odds of winning. Lottery outcomes are random." for="jtpExpCb"><input type="checkbox" id="jtpExpCb" onchange="document.getElementById('jtpExpTip').classList.toggle('show',this.checked)"><span><span class="exp-title">&#9881; Experimental</span><span class="exp-badge">OPT-IN</span></span></label><div class="exp-tip" id="jtpExpTip">⚠️ <strong>Experimental feature.</strong> This applies additional multi-strategy analysis to refine your lines. The specific methodology is not disclosed. For entertainment only — results are not predictions. By enabling this feature you acknowledge it is experimental and for entertainment purposes only. It does not guarantee or improve your odds of winning. Lottery outcomes are random.</div></div>
   <button class="generate-btn" id="generateBtn" onclick="generate()">&#127921; Generate Lines</button>
   <div class="press-hint" id="pressHint">Generation <span id="pressNum">1</span> &mdash; each press produces a unique fresh set</div>
   <div id="jtpEmailBlurb" style="display:none;text-align:center;font-size:12px;color:var(--muted);margin-bottom:12px;">&#128140; <a href="#emailCard" style="color:var(--accent);">Email your lines</a> to create your digital play slip &mdash; then just have the cashier scan it!</div>
@@ -497,6 +509,7 @@
     <div id="lxCostBreakdown" style="font-size:12px;color:var(--muted);"></div>
     <div id="lxCostTotal" style="font-size:18px;font-weight:800;color:var(--accent);"></div>
   </div>
+  <div class="exp-wrap"><label class="exp-label" title="Experimental: applies additional analysis on top of standard generation to target combinations that may be statistically underrepresented across all player groups. For entertainment only — does not improve your odds. By enabling this feature you acknowledge it is experimental and for entertainment purposes only. It does not guarantee or improve your odds of winning. Lottery outcomes are random." for="lxExpCb"><input type="checkbox" id="lxExpCb" onchange="document.getElementById('lxExpTip').classList.toggle('show',this.checked)"><span><span class="exp-title">&#9881; Experimental</span><span class="exp-badge">OPT-IN</span></span></label><div class="exp-tip" id="lxExpTip">⚠️ <strong>Experimental feature.</strong> This applies additional multi-strategy analysis to refine your lines. The specific methodology is not disclosed. For entertainment only — results are not predictions. By enabling this feature you acknowledge it is experimental and for entertainment purposes only. It does not guarantee or improve your odds of winning. Lottery outcomes are random.</div></div>
   <button class="generate-btn" id="lxGenerateBtn" onclick="lxGenerate()">🍀 Generate Lines</button>
   <div class="press-hint" id="lxPressHint">Generation <span id="lxPressNum">1</span> &mdash; each press produces a unique fresh set</div>
   <div id="lxEmailBlurb" style="display:none;text-align:center;font-size:12px;color:var(--muted);margin-bottom:12px;">&#128140; <a href="#lxEmailCard" style="color:var(--accent);">Email your lines</a> to create your digital play slip &mdash; then just have the cashier scan it!</div>
@@ -644,6 +657,7 @@
     <div id="cpCostBreakdown" style="font-size:12px;color:var(--muted);"></div>
     <div id="cpCostTotal" style="font-size:18px;font-weight:800;color:var(--accent);"></div>
   </div>
+  <div class="exp-wrap"><label class="exp-label" title="Experimental: applies additional analysis on top of standard generation to target combinations that may be statistically underrepresented across all player groups. For entertainment only — does not improve your odds. By enabling this feature you acknowledge it is experimental and for entertainment purposes only. It does not guarantee or improve your odds of winning. Lottery outcomes are random." for="cpExpCb"><input type="checkbox" id="cpExpCb" onchange="document.getElementById('cpExpTip').classList.toggle('show',this.checked)"><span><span class="exp-title">&#9881; Experimental</span><span class="exp-badge">OPT-IN</span></span></label><div class="exp-tip" id="cpExpTip">⚠️ <strong>Experimental feature.</strong> This applies additional multi-strategy analysis to refine your lines. The specific methodology is not disclosed. For entertainment only — results are not predictions. By enabling this feature you acknowledge it is experimental and for entertainment purposes only. It does not guarantee or improve your odds of winning. Lottery outcomes are random.</div></div>
   <button class="generate-btn" id="cpGenerateBtn" onclick="cpGenerate()">&#128176; Generate Numbers</button>
   <div class="status-msg" id="cpStatusMsg"></div>
   <div id="cpResults" style="display:none;">
@@ -773,6 +787,7 @@
     <div id="pbCostBreakdown" style="font-size:12px;color:var(--muted);"></div>
     <div id="pbCostTotal" style="font-size:18px;font-weight:800;color:var(--accent);"></div>
   </div>
+  <div class="exp-wrap"><label class="exp-label" title="Experimental: applies additional analysis on top of standard generation to target combinations that may be statistically underrepresented across all player groups. For entertainment only — does not improve your odds. By enabling this feature you acknowledge it is experimental and for entertainment purposes only. It does not guarantee or improve your odds of winning. Lottery outcomes are random." for="pbExpCb"><input type="checkbox" id="pbExpCb" onchange="document.getElementById('pbExpTip').classList.toggle('show',this.checked)"><span><span class="exp-title">&#9881; Experimental</span><span class="exp-badge">OPT-IN</span></span></label><div class="exp-tip" id="pbExpTip">⚠️ <strong>Experimental feature.</strong> This applies additional multi-strategy analysis to refine your lines. The specific methodology is not disclosed. For entertainment only — results are not predictions. By enabling this feature you acknowledge it is experimental and for entertainment purposes only. It does not guarantee or improve your odds of winning. Lottery outcomes are random.</div></div>
   <button class="generate-btn" id="pbGenerateBtn" onclick="pbGenerate()">&#9889; Generate Lines</button>
   <div class="press-hint" id="pbPressHint">Generation <span id="pbPressNum">1</span> &mdash; each press produces a unique fresh set</div>
   <div id="pbEmailBlurb" style="display:none;text-align:center;font-size:12px;color:var(--muted);margin-bottom:12px;">&#128140; <a href="#pbEmailCard" style="color:var(--accent);">Email your lines</a> to create your digital play slip &mdash; then just have the cashier scan it!</div>
@@ -897,6 +912,7 @@
     <div id="mmCostBreakdown" style="font-size:12px;color:var(--muted);"></div>
     <div id="mmCostTotal" style="font-size:18px;font-weight:800;color:var(--accent);"></div>
   </div>
+  <div class="exp-wrap"><label class="exp-label" title="Experimental: applies additional analysis on top of standard generation to target combinations that may be statistically underrepresented across all player groups. For entertainment only — does not improve your odds. By enabling this feature you acknowledge it is experimental and for entertainment purposes only. It does not guarantee or improve your odds of winning. Lottery outcomes are random." for="mmExpCb"><input type="checkbox" id="mmExpCb" onchange="document.getElementById('mmExpTip').classList.toggle('show',this.checked)"><span><span class="exp-title">&#9881; Experimental</span><span class="exp-badge">OPT-IN</span></span></label><div class="exp-tip" id="mmExpTip">⚠️ <strong>Experimental feature.</strong> This applies additional multi-strategy analysis to refine your lines. The specific methodology is not disclosed. For entertainment only — results are not predictions. By enabling this feature you acknowledge it is experimental and for entertainment purposes only. It does not guarantee or improve your odds of winning. Lottery outcomes are random.</div></div>
   <button class="generate-btn" id="mmGenerateBtn" onclick="mmGenerate()">&#128171; Generate Lines</button>
   <div class="press-hint" id="mmPressHint">Generation <span id="mmPressNum">1</span> &mdash; each press produces a unique fresh set</div>
   <div id="mmEmailBlurb" style="display:none;text-align:center;font-size:12px;color:var(--muted);margin-bottom:12px;">&#128140; <a href="#mmEmailCard" style="color:var(--accent);">Email your lines</a> to create your digital play slip &mdash; then just have the cashier scan it!</div>
@@ -1021,6 +1037,7 @@
     <div id="f5CostBreakdown" style="font-size:12px;color:var(--muted);"></div>
     <div id="f5CostTotal" style="font-size:18px;font-weight:800;color:var(--accent);"></div>
   </div>
+  <div class="exp-wrap"><label class="exp-label" title="Experimental: applies additional analysis on top of standard generation to target combinations that may be statistically underrepresented across all player groups. For entertainment only — does not improve your odds. By enabling this feature you acknowledge it is experimental and for entertainment purposes only. It does not guarantee or improve your odds of winning. Lottery outcomes are random." for="f5ExpCb"><input type="checkbox" id="f5ExpCb" onchange="document.getElementById('f5ExpTip').classList.toggle('show',this.checked)"><span><span class="exp-title">&#9881; Experimental</span><span class="exp-badge">OPT-IN</span></span></label><div class="exp-tip" id="f5ExpTip">⚠️ <strong>Experimental feature.</strong> This applies additional multi-strategy analysis to refine your lines. The specific methodology is not disclosed. For entertainment only — results are not predictions. By enabling this feature you acknowledge it is experimental and for entertainment purposes only. It does not guarantee or improve your odds of winning. Lottery outcomes are random.</div></div>
   <button class="generate-btn" id="f5GenerateBtn" onclick="f5Generate()">&#127775; Generate Lines</button>
   <div class="press-hint" id="f5PressHint">Generation <span id="f5PressNum">1</span> &mdash; each press produces a unique fresh set</div>
   <div id="f5EmailBlurb" style="display:none;text-align:center;font-size:12px;color:var(--muted);margin-bottom:12px;">&#128140; <a href="#f5EmailCard" style="color:var(--accent);">Email your lines</a> to create your digital play slip &mdash; then just have the cashier scan it!</div>
@@ -1338,7 +1355,7 @@ function renderLines(lines) {
       var l = lines[i];
       var balls = '';
       for (var j = 0; j < l.numbers.length; j++) balls += '<div class="ball">' + l.numbers[j] + '</div>';
-      html += '<div class="line-card' + (i === 0 ? ' best' : '') + '"><div class="line-label">' + (i === 0 ? 'Best' : 'Line ' + l.line) + '</div><div class="balls">' + balls + '</div><div class="score-wrap"><div class="score-label">' + l.score + '</div><div class="score-info" title="What is this score?">?<div class="score-tooltip"><strong>What is this score?</strong>Higher = statistically stronger line. Scored on: frequency of each number in all past draws (40 pts), how recently each number appeared (20 pts), how often pairs of numbers appeared together (15 pts), low/high balance (5 pts), and spread across the 1–46 range (10 pts). Higher-scored lines are ranked first. It does NOT predict winners — lottery draws are random.</div></div></div></div>';
+      html += '<div class="line-card' + (l.experimental ? ' exp' : (i === 0 ? ' best' : '')) + '"><div class="line-label">' + (l.experimental ? '<span class="exp-line-label">&#9881; Exp</span>' : (i === 0 ? 'Best' : 'Line ' + l.line)) + '</div><div class="balls">' + balls + '</div><div class="score-wrap"><div class="score-label">' + l.score + '</div><div class="score-info" title="What is this score?">?<div class="score-tooltip"><strong>What is this score?</strong>Higher = statistically stronger line. Scored on: frequency of each number in all past draws (40 pts), how recently each number appeared (20 pts), how often pairs of numbers appeared together (15 pts), low/high balance (5 pts), and spread across the 1–46 range (10 pts). Higher-scored lines are ranked first. It does NOT predict winners — lottery draws are random.</div></div></div></div>';
     }
     container.innerHTML = html;
   }, 150);
@@ -1398,7 +1415,7 @@ function generate() {
   clearStatus();
   var count = Math.min(Math.max(parseInt(document.getElementById('lineCount').value) || 6, 1), 100);
   var _ac0 = new AbortController(); setTimeout(function(){_ac0.abort();}, 30000);
-  fetch('/analyze?count=' + count + '&sid=' + SID, {signal:_ac0.signal})
+  fetch('/analyze?count=' + count + '&sid=' + SID + (document.getElementById('jtpExpCb').checked ? '&experimental=1' : ''), {signal:_ac0.signal})
     .then(function(res) { return res.json().then(function(data) { return { ok: res.ok, data: data }; }); })
     .then(function(r) {
       if (!r.ok) throw new Error(r.data.error || 'Server error');
@@ -1789,7 +1806,7 @@ function lxRenderLines(lines) {
       var l = lines[i];
       var balls = '';
       for (var j = 0; j < l.numbers.length; j++) balls += '<div class="ball">' + l.numbers[j] + '</div>';
-      html += '<div class="line-card' + (i === 0 ? ' best' : '') + '"><div class="line-label">' + (i === 0 ? 'Best' : 'Line ' + l.line) + '</div><div class="balls">' + balls + '</div><div class="score-wrap"><div class="score-label">' + l.score + '</div><div class="score-info" title="What is this score?">?<div class="score-tooltip"><strong>What is this score?</strong>Higher = statistically stronger line. Scored on: frequency (40 pts), recency in last 50 draws (20 pts), pair co-occurrence (15 pts), low/high balance (5 pts), spread across 1–53 (10 pts). Does NOT predict winners.</div></div></div></div>';
+      html += '<div class="line-card' + (l.experimental ? ' exp' : (i === 0 ? ' best' : '')) + '"><div class="line-label">' + (l.experimental ? '<span class="exp-line-label">&#9881; Exp</span>' : (i === 0 ? 'Best' : 'Line ' + l.line)) + '</div><div class="balls">' + balls + '</div><div class="score-wrap"><div class="score-label">' + l.score + '</div><div class="score-info" title="What is this score?">?<div class="score-tooltip"><strong>What is this score?</strong>Higher = statistically stronger line. Scored on: frequency (40 pts), recency in last 50 draws (20 pts), pair co-occurrence (15 pts), low/high balance (5 pts), spread across 1–53 (10 pts). Does NOT predict winners.</div></div></div></div>';
     }
     container.innerHTML = html;
   }, 150);
@@ -1845,7 +1862,7 @@ function lxGenerate() {
   lxClearStatus();
   var count = Math.min(Math.max(parseInt(document.getElementById('lxLineCount').value) || 6, 1), 100);
   var _acLX = new AbortController(); setTimeout(function(){_acLX.abort();}, 30000);
-  fetch('/analyze/lottox?count=' + count + '&sid=' + SID, {signal:_acLX.signal})
+  fetch('/analyze/lottox?count=' + count + '&sid=' + SID + (document.getElementById('lxExpCb').checked ? '&experimental=1' : ''), {signal:_acLX.signal})
     .then(function(res) { return res.json().then(function(data) { return { ok: res.ok, data: data }; }); })
     .then(function(r) {
       if (!r.ok) throw new Error(r.data.error || 'Server error');
@@ -2160,7 +2177,7 @@ function cpGenerate() {
   document.getElementById('cpStatusMsg').style.display = 'none';
   var count = Math.min(Math.max(parseInt(document.getElementById('cpNumCount').value) || 5, 1), 15);
   var _acCP = new AbortController(); setTimeout(function(){_acCP.abort();}, 30000);
-  fetch('/analyze/cashpop?count=' + count + '&sid=' + SID, {signal:_acCP.signal})
+  fetch('/analyze/cashpop?count=' + count + '&sid=' + SID + (document.getElementById('cpExpCb').checked ? '&experimental=1' : ''), {signal:_acCP.signal})
     .then(function(res) { return res.json().then(function(data) { return { ok: res.ok, data: data }; }); })
     .then(function(r) {
       if (!r.ok) throw new Error(r.data.error || 'Server error');
@@ -2547,7 +2564,7 @@ function f5RenderLines(lines) {
       var l = lines[i];
       var balls = '';
       for (var j = 0; j < l.numbers.length; j++) balls += '<div class="ball">' + l.numbers[j] + '</div>';
-      html += '<div class="line-card' + (i === 0 ? ' best' : '') + '"><div class="line-label">' + (i === 0 ? 'Best' : 'Line ' + l.line) + '</div><div class="balls">' + balls + '</div><div class="score-wrap"><div class="score-label">' + l.score + '</div><div class="score-info" title="What is this score?">?<div class="score-tooltip"><strong>What is this score?</strong>Higher = statistically stronger line. Scored on: frequency (40 pts), recency in last 50 draws (20 pts), pair co-occurrence (15 pts), low/high balance (5 pts), spread across 1-36 (10 pts). Does NOT predict winners.</div></div></div></div>';
+      html += '<div class="line-card' + (l.experimental ? ' exp' : (i === 0 ? ' best' : '')) + '"><div class="line-label">' + (l.experimental ? '<span class="exp-line-label">&#9881; Exp</span>' : (i === 0 ? 'Best' : 'Line ' + l.line)) + '</div><div class="balls">' + balls + '</div><div class="score-wrap"><div class="score-label">' + l.score + '</div><div class="score-info" title="What is this score?">?<div class="score-tooltip"><strong>What is this score?</strong>Higher = statistically stronger line. Scored on: frequency (40 pts), recency in last 50 draws (20 pts), pair co-occurrence (15 pts), low/high balance (5 pts), spread across 1-36 (10 pts). Does NOT predict winners.</div></div></div></div>';
     }
     container.innerHTML = html;
   }, 150);
@@ -2600,7 +2617,7 @@ function f5Generate() {
   el.style.display = 'block';
   var count = Math.min(Math.max(parseInt(document.getElementById('f5LineCount').value) || 6, 1), 100);
   var _acF5 = new AbortController(); setTimeout(function(){_acF5.abort();}, 30000);
-  fetch('/analyze/fantasy5?count=' + count + '&sid=' + SID, {signal:_acF5.signal})
+  fetch('/analyze/fantasy5?count=' + count + '&sid=' + SID + (document.getElementById('f5ExpCb').checked ? '&experimental=1' : ''), {signal:_acF5.signal})
     .then(function(res) { return res.json().then(function(data) { return { ok: res.ok, data: data }; }); })
     .then(function(r) {
       if (!r.ok) throw new Error(r.data.error || 'Server error');
@@ -3346,7 +3363,7 @@ function pbRenderLines(lines) {
       return '<div class="ball">' + n + '</div>';
     }).join('');
     var pbBall = '<div class="ball" style="background:rgba(239,68,68,0.15);color:var(--red);border-color:rgba(239,68,68,0.4);">' + l.powerball + '</div>';
-    html += '<div class="line-card' + (i === 0 ? ' best' : '') + '"><div class="line-label">' + (i === 0 ? 'Best' : 'Line ' + l.line) + '</div><div class="balls">' + balls + '<span style="font-size:10px;color:var(--muted);margin:0 4px;align-self:center;">PB</span>' + pbBall + '</div><div class="score-wrap"><div class="score-label">' + l.score + '</div><div class="score-info" title="Score">?<div class="score-tooltip"><strong>What is this score?</strong>Scored on white ball frequency (40 pts), recency (20 pts), pair co-occurrence (15 pts), low/high balance (5 pts), spread across 1-69 (10 pts). Does NOT predict winners.</div></div></div></div>';
+    html += '<div class="line-card' + (l.experimental ? ' exp' : (i === 0 ? ' best' : '')) + '"><div class="line-label">' + (l.experimental ? '<span class="exp-line-label">&#9881; Exp</span>' : (i === 0 ? 'Best' : 'Line ' + l.line)) + '</div><div class="balls">' + balls + '<span style="font-size:10px;color:var(--muted);margin:0 4px;align-self:center;">PB</span>' + pbBall + '</div><div class="score-wrap"><div class="score-label">' + l.score + '</div><div class="score-info" title="Score">?<div class="score-tooltip"><strong>What is this score?</strong>Scored on white ball frequency (40 pts), recency (20 pts), pair co-occurrence (15 pts), low/high balance (5 pts), spread across 1-69 (10 pts). Does NOT predict winners.</div></div></div></div>';
   }
   container.innerHTML = html;
 }
@@ -3395,7 +3412,7 @@ function pbGenerate() {
   el.className = 'status-msg'; el.style.display = 'none';
   var count = Math.min(Math.max(parseInt(document.getElementById('pbLineCount').value) || 6, 1), 100);
   var _ac = new AbortController(); setTimeout(function(){_ac.abort();}, 30000);
-  fetch('/analyze/powerball?count=' + count + '&sid=' + SID, {signal:_ac.signal})
+  fetch('/analyze/powerball?count=' + count + '&sid=' + SID + (document.getElementById('pbExpCb').checked ? '&experimental=1' : ''), {signal:_ac.signal})
     .then(function(res){return res.json().then(function(data){return{ok:res.ok,data:data};});})
     .then(function(r) {
       if (!r.ok) throw new Error(r.data.error || 'Server error');
@@ -3635,7 +3652,7 @@ function mmRenderLines(lines) {
     var l = lines[i];
     var balls = l.numbers.map(function(n) { return '<div class="ball">' + n + '</div>'; }).join('');
     var mbBall = '<div class="ball" style="background:rgba(245,158,11,0.15);color:var(--yellow);border-color:rgba(245,158,11,0.4);">' + l.megaball + '</div>';
-    html += '<div class="line-card' + (i === 0 ? ' best' : '') + '"><div class="line-label">' + (i === 0 ? 'Best' : 'Line ' + l.line) + '</div><div class="balls">' + balls + '<span style="font-size:10px;color:var(--muted);margin:0 4px;align-self:center;">MB</span>' + mbBall + '</div><div class="score-wrap"><div class="score-label">' + l.score + '</div><div class="score-info" title="Score">?<div class="score-tooltip"><strong>What is this score?</strong>Scored on white ball frequency (40 pts), recency (20 pts), pair co-occurrence (15 pts), low/high balance (5 pts), spread across 1-70 (10 pts). Does NOT predict winners.</div></div></div></div>';
+    html += '<div class="line-card' + (l.experimental ? ' exp' : (i === 0 ? ' best' : '')) + '"><div class="line-label">' + (l.experimental ? '<span class="exp-line-label">&#9881; Exp</span>' : (i === 0 ? 'Best' : 'Line ' + l.line)) + '</div><div class="balls">' + balls + '<span style="font-size:10px;color:var(--muted);margin:0 4px;align-self:center;">MB</span>' + mbBall + '</div><div class="score-wrap"><div class="score-label">' + l.score + '</div><div class="score-info" title="Score">?<div class="score-tooltip"><strong>What is this score?</strong>Scored on white ball frequency (40 pts), recency (20 pts), pair co-occurrence (15 pts), low/high balance (5 pts), spread across 1-70 (10 pts). Does NOT predict winners.</div></div></div></div>';
   }
   container.innerHTML = html;
 }
@@ -3683,7 +3700,7 @@ function mmGenerate() {
   el.className = 'status-msg'; el.style.display = 'none';
   var count = Math.min(Math.max(parseInt(document.getElementById('mmLineCount').value) || 6, 1), 100);
   var _ac = new AbortController(); setTimeout(function(){_ac.abort();}, 30000);
-  fetch('/analyze/megamillions?count=' + count + '&sid=' + SID, {signal:_ac.signal})
+  fetch('/analyze/megamillions?count=' + count + '&sid=' + SID + (document.getElementById('mmExpCb').checked ? '&experimental=1' : ''), {signal:_ac.signal})
     .then(function(res){return res.json().then(function(data){return{ok:res.ok,data:data};});})
     .then(function(r) {
       if (!r.ok) throw new Error(r.data.error || 'Server error');

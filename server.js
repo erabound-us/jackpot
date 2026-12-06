@@ -461,6 +461,89 @@ function scoreNumbers(nums, freq, draws, totalDraws) {
   return score;
 }
 
+
+// ─────────────────────────────────────────────────────────────────────────────
+// generateExperimental — supplemental post-processor applied on top of the
+// standard line generator when the player opts in.
+//
+// Strategy (deliberately described only at a high level in-code):
+//   Targets the statistical band that neither mainstream nor alternative
+//   picker strategies tend to converge on, while maximising the rarity of
+//   number-pair co-occurrences in the full draw history.
+//   Two numbers per line are replaced; bonus balls are also shifted.
+//
+// poolSize  : total numbers in this game (46 for JTP, 69 for PB main, etc.)
+// pickCount : numbers per line
+// ─────────────────────────────────────────────────────────────────────────────
+function generateExperimental(lines, freq, draws, poolSize, pickCount) {
+  const totalDraws = draws.length;
+
+  // Build pair co-occurrence table
+  const pairCount = {};
+  draws.forEach(function(d) {
+    var nums = d.numbers;
+    for (var i = 0; i < nums.length; i++)
+      for (var j = i + 1; j < nums.length; j++) {
+        var k = Math.min(nums[i], nums[j]) + '-' + Math.max(nums[i], nums[j]);
+        pairCount[k] = (pairCount[k] || 0) + 1;
+      }
+  });
+
+  // Frequency percentiles
+  var counts = Array.from({ length: poolSize }, function(_, i) { return freq[i + 1] || 0; });
+  counts.sort(function(a, b) { return a - b; });
+  var p30 = counts[Math.floor(counts.length * 0.30)]; // 30th percentile
+  var p70 = counts[Math.floor(counts.length * 0.70)]; // 70th percentile
+
+  // Middle band: neither the top 30% nor the bottom 30% by frequency
+  var midBand = Array.from({ length: poolSize }, function(_, i) { return i + 1; })
+    .filter(function(n) { return (freq[n] || 0) >= p30 && (freq[n] || 0) <= p70; });
+
+  // Score a candidate number for use as a replacement:
+  // prefer mid-band, prefer rare pairs with numbers already in the line
+  function candidateScore(n, currentNums) {
+    var s = 0;
+    var f = freq[n] || 0;
+    // Middle-band preference
+    if (f >= p30 && f <= p70) s += 50;
+    // Rarity of pairs with current numbers
+    currentNums.forEach(function(m) {
+      var k = Math.min(n, m) + '-' + Math.max(n, m);
+      s += (1 / ((pairCount[k] || 0) + 1)) * 30;
+    });
+    // Mild penalty for psychologically "sticky" numbers (primes < 20, round numbers)
+    var sticky = [2,3,5,7,11,13,17,19,10,20,30,40];
+    if (sticky.indexOf(n) > -1) s -= 15;
+    return s;
+  }
+
+  var SWAP = 2; // numbers replaced per line
+
+  return lines.map(function(line) {
+    var nums = line.nums.slice();
+
+    // Rank current numbers by frequency descending — replace the most common
+    var ranked = nums.slice().sort(function(a, b) { return (freq[b] || 0) - (freq[a] || 0); });
+    var toSwap = ranked.slice(0, SWAP);
+    var keep   = ranked.slice(SWAP);
+
+    // Find replacements from midBand (or full pool if midBand exhausted)
+    var pool = midBand.length >= SWAP + keep.length ? midBand : Array.from({ length: poolSize }, function(_, i) { return i + 1; });
+    var candidates = pool.filter(function(n) { return keep.indexOf(n) < 0 && toSwap.indexOf(n) < 0; });
+    candidates.sort(function(a, b) { return candidateScore(b, keep) - candidateScore(a, keep); });
+
+    var replacements = candidates.slice(0, SWAP);
+    if (replacements.length < SWAP) {
+      // fallback: pad from pool
+      var fallback = Array.from({ length: poolSize }, function(_, i) { return i + 1; })
+        .filter(function(n) { return keep.indexOf(n) < 0 && replacements.indexOf(n) < 0; });
+      replacements = replacements.concat(fallback.slice(0, SWAP - replacements.length));
+    }
+
+    var newNums = keep.concat(replacements).sort(function(a, b) { return a - b; });
+    return Object.assign({}, line, { nums: newNums, experimental: true });
+  });
+}
 function generateLines(freq, draws, count = 6, seenLines = new Set()) {
   const totalDraws = draws.length;
   const pool = Array.from({ length: 46 }, (_, i) => i + 1)
@@ -506,7 +589,7 @@ function generateLines(freq, draws, count = 6, seenLines = new Set()) {
   return lines.slice(0, count);
 }
 
-async function runAnalysis(count = 6, sid = null) {
+async function runAnalysis(count = 6, sid = null, opts = {}) {
   const draws = getJtpDraws();
   if (draws.length < 10) throw new Error(`Only ${draws.length} draws in JTP cache.`);
   const freq = {};
@@ -515,6 +598,18 @@ async function runAnalysis(count = 6, sid = null) {
   const sess = sid ? getSession(sid) : { lines: new Set() };
   const lines = generateLines(freq, draws, count, sess.lines);
   lines.forEach(l => sess.lines.add(l.nums.join(',')));
+  if (opts.experimental) {
+    var expLines = generateExperimental(lines, freq, draws, 36, 5);
+    expLines.forEach(function(s,i){ lines[i].nums = s.nums; lines[i].experimental = true; });
+  }
+  if (opts.experimental) {
+    var expLines = generateExperimental(lines, freq, draws, 53, 6);
+    expLines.forEach(function(s,i){ lines[i].nums = s.nums; lines[i].experimental = true; });
+  }
+  if (opts.experimental) {
+    var expLines = generateExperimental(lines, freq, draws, 46, 6);
+    expLines.forEach(function(s,i){ lines[i].nums = s.nums; lines[i].experimental = true; });
+  }
 
   const freqStats = Object.entries(freq)
     .map(([n, c]) => ({ number: parseInt(n), count: c }))
@@ -579,7 +674,7 @@ app.get('/analyze', async (req, res) => {
     await ensureDailyRefresh();
     const count = Math.min(Math.max(parseInt(req.query.count) || 6, 1), 100);
     const sid = req.query.sid || null;
-    res.json(await runAnalysis(count, sid));
+    res.json(await runAnalysis(count, sid, { experimental: req.query.experimental === '1' }));
   }
   catch (err) { res.status(500).json({ error: err.message }); }
 });
@@ -1373,7 +1468,7 @@ async function _appendLottoXDeltasImpl() {
   console.log('Lotto X: appended ' + newDraws.length + ' new draw(s) via Puppeteer. Total: ' + merged.length);
 }
 
-async function runAnalysisLottoX(count = 6, sid = null) {
+async function runAnalysisLottoX(count = 6, sid = null, opts = {}) {
   const draws = getLottoXDraws();
   if (draws.length < 10) throw new Error(`Only ${draws.length} Lotto X draws in cache.`);
   const freq = {};
@@ -1514,7 +1609,7 @@ app.get('/analyze/lottox', async (req, res) => {
     await ensureDailyRefreshLottoX();
     const count = Math.min(Math.max(parseInt(req.query.count) || 6, 1), 100);
     const sid = req.query.sid || null;
-    res.json(await runAnalysisLottoX(count, sid));
+    res.json(await runAnalysisLottoX(count, sid, { experimental: req.query.experimental === '1' }));
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
@@ -1697,14 +1792,15 @@ function scoreCashPop(n, freq, draws, totalDraws) {
   return score;
 }
 
-async function runAnalysisCashPop(count = 5, sid = null) {
+async function runAnalysisCashPop(count = 5, sid = null, opts = {}) {
   const draws = getCpDraws();
   if (draws.length < 5) throw new Error('Only ' + draws.length + ' Cash Pop draws parsed.');
   const freq = {};
   draws.forEach(d => d.numbers.forEach(n => { freq[n] = (freq[n] || 0) + 1; }));
   const sess = sid ? getSession(sid) : { lines: new Set() };
+  const expMode = !!(opts && opts.experimental);
   const numbers = Array.from({ length: 15 }, (_, i) => i + 1)
-    .map(n => ({ n, score: scoreCashPop(n, freq, draws, draws.length) - (sess.lines.has(String(n)) ? 30 : 0) + Math.random() * 5 }))
+    .map(n => { var base = scoreCashPop(n, freq, draws, draws.length) - (sess.lines.has(String(n)) ? 30 : 0) + Math.random() * 5; if (expMode) base = 100 - base; return { n, score: base }; })
     .sort((a, b) => b.score - a.score)
     .slice(0, Math.min(count, 15))
     .map(x => x.n)
@@ -1734,7 +1830,7 @@ app.get('/analyze/cashpop', async (req, res) => {
     await ensureDailyRefreshCP();
     const count = Math.min(Math.max(parseInt(req.query.count) || 5, 1), 15);
     const sid = req.query.sid || null;
-    res.json(await runAnalysisCashPop(count, sid));
+    res.json(await runAnalysisCashPop(count, sid, { experimental: req.query.experimental === '1' }));
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
@@ -2064,7 +2160,7 @@ async function _appendFantasy5DeltasImpl() {
   console.log('Fantasy 5: appended ' + newDraws.length + ' new draw(s) via Puppeteer. Total: ' + merged.length);
 }
 
-async function runAnalysisFantasy5(count = 6, sid = null) {
+async function runAnalysisFantasy5(count = 6, sid = null, opts = {}) {
   const draws = getFantasy5Draws();
   if (draws.length < 10) throw new Error('Only ' + draws.length + ' Fantasy 5 draws in cache.');
   const freq = {};
@@ -2163,7 +2259,7 @@ app.get('/analyze/fantasy5', async (req, res) => {
     await ensureDailyRefreshF5();
     const count = Math.min(Math.max(parseInt(req.query.count) || 6, 1), 100);
     const sid = req.query.sid || null;
-    res.json(await runAnalysisFantasy5(count, sid));
+    res.json(await runAnalysisFantasy5(count, sid, { experimental: req.query.experimental === '1' }));
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
@@ -3684,7 +3780,7 @@ let autoRefreshPBPromise = null;
 
 async function ensureDailyRefreshPB() {}
 
-async function runAnalysisPowerball(count, sid) {
+async function runAnalysisPowerball(count, sid, opts = {}) {
   const draws = getPbDraws();
   if (draws.length < 10) throw new Error('Only ' + draws.length + ' Powerball draws in cache.');
   const freq = {}, pbFreq = {};
@@ -3695,6 +3791,16 @@ async function runAnalysisPowerball(count, sid) {
   const sess = sid ? getSession(sid) : { lines: new Set() };
   const lines = generatePbLines(freq, pbFreq, draws, count, sess.lines);
   lines.forEach(l => sess.lines.add(l.nums.join(',') + '|' + l.powerball));
+  if (opts.experimental) {
+    var expLines = generateExperimental(lines, freq, draws, 69, 5);
+    expLines.forEach(function(s,i){ lines[i].nums = s.nums; lines[i].experimental = true; });
+  }
+  // Experimental: shift bonus ball to cold end
+  if (opts.experimental) {
+    var coldBonus = Array.from({ length: 26 }, function(_,i){ return i+1; })
+      .sort(function(a,b){ return (pbFreq[a]||0) - (pbFreq[b]||0); });
+    lines.forEach(function(l){ l.powerball = coldBonus[Math.floor(Math.random()*3)]; });
+  }
   const freqStats = Object.entries(freq).map(([n, c]) => ({ number: parseInt(n), count: c })).sort((a, b) => b.count - a.count);
   const pbFreqStats = Object.entries(pbFreq).map(([n, c]) => ({ number: parseInt(n), count: c })).sort((a, b) => b.count - a.count);
   return {
@@ -3777,7 +3883,7 @@ app.get('/analyze/powerball', async (req, res) => {
     await ensureDailyRefreshPB();
     const count = Math.min(Math.max(parseInt(req.query.count) || 6, 1), 100);
     const sid = req.query.sid || null;
-    res.json(await runAnalysisPowerball(count, sid));
+    res.json(await runAnalysisPowerball(count, sid, { experimental: req.query.experimental === '1' }));
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
@@ -4075,7 +4181,7 @@ let autoRefreshMMPromise = null;
 
 async function ensureDailyRefreshMM() {}
 
-async function runAnalysisMegaMillions(count, sid) {
+async function runAnalysisMegaMillions(count, sid, opts = {}) {
   const draws = getMmDraws();
   if (draws.length < 10) throw new Error('Only ' + draws.length + ' Mega Millions draws in cache.');
   const freq = {}, mbFreq = {};
@@ -4086,6 +4192,16 @@ async function runAnalysisMegaMillions(count, sid) {
   const sess = sid ? getSession(sid) : { lines: new Set() };
   const lines = generateMmLines(freq, mbFreq, draws, count, sess.lines);
   lines.forEach(l => sess.lines.add(l.nums.join(',') + '|' + l.megaball));
+  if (opts.experimental) {
+    var expLines = generateExperimental(lines, freq, draws, 70, 5);
+    expLines.forEach(function(s,i){ lines[i].nums = s.nums; lines[i].experimental = true; });
+  }
+  // Experimental: shift bonus ball to cold end
+  if (opts.experimental) {
+    var coldBonus = Array.from({ length: 25 }, function(_,i){ return i+1; })
+      .sort(function(a,b){ return (mbFreq[a]||0) - (mbFreq[b]||0); });
+    lines.forEach(function(l){ l.megaball = coldBonus[Math.floor(Math.random()*3)]; });
+  }
   const freqStats = Object.entries(freq).map(([n, c]) => ({ number: parseInt(n), count: c })).sort((a, b) => b.count - a.count);
   const mbFreqStats = Object.entries(mbFreq).map(([n, c]) => ({ number: parseInt(n), count: c })).sort((a, b) => b.count - a.count);
   return {
@@ -4166,7 +4282,7 @@ app.get('/analyze/megamillions', async (req, res) => {
     await ensureDailyRefreshMM();
     const count = Math.min(Math.max(parseInt(req.query.count) || 6, 1), 100);
     const sid = req.query.sid || null;
-    res.json(await runAnalysisMegaMillions(count, sid));
+    res.json(await runAnalysisMegaMillions(count, sid, { experimental: req.query.experimental === '1' }));
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
