@@ -1406,6 +1406,42 @@ Each game fetches `/latestdraw/<game>` on page load to auto-populate Check My Nu
 
 **Rule for new games with session selectors**: always call `xLookupDraw()` from the page load fetch instead of manually rendering. Only skip the second fetch for single-draw-per-date games (no session selector).
 
+## SEO
+
+### What's in place (Dec 2026)
+- **Canonical tag**: `<link rel="canonical" href="https://jackpot.allaml.ai/">` — trailing slash is required. Fixes "Duplicate without user-selected canonical" in Google Search Console.
+- **og:url**: `https://jackpot.allaml.ai/` — must match canonical exactly including trailing slash.
+- **robots.txt**: `GET /robots.txt` route in `server.js` — `Allow: /`, points to sitemap. Excluded from rate limiting.
+- **sitemap.xml**: `GET /sitemap.xml` route in `server.js` — single URL entry `https://jackpot.allaml.ai/`, `changefreq: daily`, `priority: 1.0`. Excluded from rate limiting. Cache-Control: `public, max-age=3600`.
+- **Hidden SEO content blocks**: each game panel in `index.html` has a `<div style="display:none" aria-hidden="true">` block placed between panels containing crawlable plain-text descriptions, odds tables, prize tiers, and draw schedules. These are invisible to users but readable by Googlebot.
+
+### SEO content block locations (index.html)
+Each block sits between the closing `</div>` of one game panel and the opening `<div class="game-panel">` of the next:
+- Before `panel-lottox` → JTP block
+- Before `panel-cashpop` → Lotto X block
+- Before `panel-powerball` → Cash Pop block
+- Before `panel-megamillions` → Powerball block
+- Before `panel-fantasy5` → Mega Millions block
+- Before `panel-pick5` → Fantasy 5 block
+- Before `panel-pick4` → Pick 2/3/4/5 block
+
+### Rules
+- **Never add `display:none` blocks inside a game panel** — place them between panels only
+- **Never use `noindex`** meta tags — the site should be fully indexed
+- **Never block Googlebot** in robots.txt
+- **Keep canonical and og:url in sync** — both must have the trailing slash
+- **When adding a new game**: add a hidden SEO block before its panel `<div>` with game name, rules, odds, prizes, and draw schedule in plain text
+- **Sitemap is single-page** — this is a SPA with one URL. Do not add per-game URLs to the sitemap.
+- **robots.txt and sitemap.xml routes are excluded from rate limiting** — they are in the rate limiter exclusion list alongside `/nextdraw/*`, `/latestdraw/*`, `/jackpot`, `/health`
+
+### Google Search Console steps (done Dec 2026)
+1. Submitted sitemap: `https://jackpot.allaml.ai/sitemap.xml`
+2. Requested indexing via URL Inspection on `https://jackpot.allaml.ai/`
+3. Canonical fix resolves "Duplicate without user-selected canonical" warning
+
+### Backup
+- `public/index.html.bak` — pre-SEO backup created Dec 8 2026 (local only, not committed)
+
 ## Backups
 Stable snapshots -> `backups/stable-YYYY-MM-DD/`
 Latest stable: `backups/stable-2026-12-02`
