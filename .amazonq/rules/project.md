@@ -1442,9 +1442,58 @@ Each block sits between the closing `</div>` of one game panel and the opening `
 ### Backup
 - `public/index.html.bak` — pre-SEO backup created Dec 8 2026 (local only, not committed)
 
+## Donate & Disclaimer Blocks (added Dec 8 2026)
+
+### Donate block
+- A `Free Lottery Analytics — Powered by AI` donate card appears at the bottom of **every game panel** and inside the **FAQ modal**
+- Contains: title, description, Stripe donate button (`display:block` full-width), Powered by allaml.ai footer
+- Stripe URL: `https://buy.stripe.com/7sYbJ1esngWq1BX37G3Je00`
+- Donate button uses `display:block` (full-width vertical) — never `display:inline-block`
+- Identified by the signature: `Powered by <a href="https://allaml.ai"...>allaml.ai</a>\n  </div>\n</div>`
+- **When adding a new game panel**: add the donate block + disclaimer link at the bottom of the panel, before the panel's closing `</div>`
+
+### Inline disclaimer link
+- Sits immediately after each donate block as a separate `<div class="ja-disc-wrap">`
+- Shows only: `ⓘ Legal Disclaimer & Responsible Gambling Notice` (muted, 11px)
+- **Click/tap** toggles a self-contained popup open/closed — appears **above the link** using `position:absolute`
+- **ESC** or **tap/click anywhere outside** closes it
+- Popup contains: not affiliated disclaimer, entertainment only, Problem Gambling Helpline 1-800-522-4700, Florida 1-888-ADMIT-IT
+- Uses `jaToggleDisc(this)` JS function — self-contained, no dependency on the global `disclaimerPopup`
+- `z-index:500` on popup so it appears above all panel content
+- **Never use the global `showDisclaimer()`/`hideDisclaimer()` for these inline links** — those target the fixed bottom bar which is off-screen on game pages
+- The global sticky disclaimer bar (`class="disclaimer-bar"`) still exists at the bottom of the page but is hidden when the FAQ modal is open (via `openFAQ()`/`closeFAQ()` JS)
+
+### FAQ modal disclaimer
+- Same donate block + disclaimer link pattern inside the FAQ modal, as the last item before `</div>` closes the modal-box
+- The global sticky bar is hidden when FAQ opens: `openFAQ()` sets `disclaimerBar.style.display='none'`; `closeFAQ()` restores it
+
+### Structure pattern (every game panel bottom)
+```html
+<div style="margin-top:20px;...donate block...">...</div>
+<div style="text-align:center;margin-top:8px;position:relative;z-index:10;" class="ja-disc-wrap">
+  <a class="disclaimerLinkInline" onclick="jaToggleDisc(this)" style="...">ⓘ Legal Disclaimer...</a>
+  <div class="ja-disc-popup" style="display:none;position:absolute;bottom:calc(100% + 8px);...z-index:500;">...</div>
+</div>
+```
+
+### `jaToggleDisc(el)` JS function
+- Closes all other open `.ja-disc-popup` divs first, then toggles the clicked one
+- Defined at the bottom of the page script alongside the global disclaimer JS
+- Click-outside and touchstart handlers close all `.ja-disc-popup` divs
+- ESC handler closes both `.ja-disc-popup` divs and the global `disclaimerPopup`
+
 ## Backups
 Stable snapshots -> `backups/stable-YYYY-MM-DD/`
-Latest stable: `backups/stable-2026-12-02`
+Latest stable: `backups/stable-2026-12-08`
+
+What's in the latest backup (stable-2026-12-08):
+- SEO: canonical tag trailing slash fix, robots.txt + sitemap.xml routes, hidden crawlable content blocks for all 10 games, Google Search Console sitemap submitted + indexing requested.
+- Donate block added to bottom of every game panel and FAQ modal (vertical layout, full-width button).
+- Inline disclaimer link below each donate block: `jaToggleDisc()` self-contained popup appearing above the link, ESC/tap-outside to close. Global sticky bar hidden when FAQ modal is open.
+- `main padding-bottom: 80px` to prevent content hiding under fixed bars.
+- All 10 games current as of Dec 8 2026. Machine v218, 1 passing health check.
+
+Previous stable: `backups/stable-2026-12-02`
 
 What's in the latest backup (stable-2026-12-02):
 - Everything deployed and verified on Fly. Deploy `4dc4ede` (Dec 1 09:26 ET, v198): late-posting catch-up + FAQ/assistant text. Deploy `f10d817` (Dec 1 12:09 ET, v199): seasonal themes (holiday theme live). Both: same machine, volume remounted, caches merged with no loss, health passing, no page errors.
