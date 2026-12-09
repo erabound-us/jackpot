@@ -235,6 +235,16 @@ Browser → jackpot.allaml.ai → Fly.io (Docker, node server.js, port 8080)
 - Fantasy 5 pool: top 28 of 36; balance midpoint ≤18; spread /35; ideal 2 low / 3 high (5 numbers)
 - 5000+ candidates; diversity filter (max 3 shared numbers between selected lines)
 - Session dedup: seen lines penalized –30 pts
+- **CRITICAL: `sess.lines.add()` MUST run AFTER the experimental transformation** — if it runs before, the session stores pre-experimental keys but the user sees post-experimental numbers. On the next press those original numbers are penalized but the shown numbers are not, causing different lines on every press. Pattern for every `runAnalysisXxx()`:
+  ```js
+  const lines = generateXxxLines(freq, draws, count, sess.lines);
+  if (opts.experimental) {
+    var expLines = generateExperimental(lines, freq, draws, poolSize, pickCount);
+    expLines.forEach(function(s,i){ lines[i].nums = s.nums; lines[i].experimental = true; });
+  }
+  lines.forEach(l => sess.lines.add(l.nums.join(',')));  // AFTER experimental
+  ```
+- **Each game must have exactly ONE experimental pass with the correct pool size** — JTP had three passes (36, 53, 46) where only the last was correct. The wrong passes (36=F5, 53=LX) were copy-paste errors. Always use the game's own pool size: JTP=46, LX=53, F5=36, PB white=69, MM white=70, Pick uses `generateExperimentalPick` (no pool size arg).
 
 ## Ticket Cost Structure (Estimated)
 All costs are based on the known Florida Lottery price structure and are **subject to change**. Always confirm at the retailer. The cost estimator in the UI and the chatbot both use these values.
@@ -1484,7 +1494,14 @@ Each block sits between the closing `</div>` of one game panel and the opening `
 
 ## Backups
 Stable snapshots -> `backups/stable-YYYY-MM-DD/`
-Latest stable: `backups/stable-2026-12-08`
+Latest stable: `backups/stable-2026-12-09`
+
+What's in the latest backup (stable-2026-12-09):
+- Experimental mode session dedup fix: `sess.lines.add()` now runs AFTER experimental transformation on all 6 games (JTP, LX, F5, PB, MM, Pick). Previously lines were penalized based on pre-experimental keys causing different numbers on every press.
+- JTP extra experimental passes removed: two wrong passes (poolSize 36 and 53) were copy-paste errors from F5/LX. Only the correct pass (poolSize 46) remains.
+- All 10 games current as of Dec 9 2026. Machine v220, 1 passing health check.
+
+Previous stable: `backups/stable-2026-12-08`
 
 What's in the latest backup (stable-2026-12-08):
 - SEO: canonical tag trailing slash fix, robots.txt + sitemap.xml routes, hidden crawlable content blocks for all 10 games, Google Search Console sitemap submitted + indexing requested.
