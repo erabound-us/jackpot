@@ -3534,12 +3534,12 @@ app.get('/analyze/pick', async (req, res) => {
     const sid = req.query.sid || null;
     const sess = sid ? getSession(sid) : { lines: new Set() };
     const lines = generatePickLines(draws, numDigits, count, sess.lines);
-    lines.forEach(l => sess.lines.add(l.digits.join('')));
     const expPick = req.query.experimental === '1';
     if (expPick) {
       var expLines = generateExperimentalPick(lines, draws, numDigits);
       expLines.forEach(function(s,i){ lines[i].digits = s.digits; lines[i].experimental = true; });
     }
+    lines.forEach(l => sess.lines.add(l.digits.join('')));
     // Positional frequency stats
     const posFreq = Array.from({length: numDigits}, () => Array(10).fill(0));
     draws.forEach(d => d.digits.forEach((dig, pos) => { posFreq[pos][dig]++; }));
@@ -4286,11 +4286,11 @@ async function runAnalysisMegaMillions(count, sid, opts = {}) {
   });
   const sess = sid ? getSession(sid) : { lines: new Set() };
   const lines = generateMmLines(freq, mbFreq, draws, count, sess.lines);
-  lines.forEach(l => sess.lines.add(l.nums.join(',') + '|' + l.megaball));
   if (opts.experimental) {
     var expLines = generateExperimental(lines, freq, draws, 70, 5);
     expLines.forEach(function(s,i){ lines[i].nums = s.nums; lines[i].experimental = true; });
   }
+  lines.forEach(l => sess.lines.add(l.nums.join(',') + '|' + l.megaball));
   // Experimental: shift bonus ball to cold end
   if (opts.experimental) {
     var coldBonus = Array.from({ length: 25 }, function(_,i){ return i+1; })
