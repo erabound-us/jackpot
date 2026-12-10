@@ -620,6 +620,8 @@ async function runAnalysis(count = 6, sid = null, opts = {}) {
 
 // ── Routes ────────────────────────────────────────────────────────────────────
 
+app.get('/favicon.ico', (req, res) => res.status(204).end());
+
 app.get('/robots.txt', (req, res) => {
   res.type('text/plain');
   res.send('User-agent: *\nAllow: /\nSitemap: https://jackpot.allaml.ai/sitemap.xml\n');
