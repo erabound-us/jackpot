@@ -624,7 +624,7 @@ app.get('/favicon.ico', (req, res) => res.status(204).end());
 
 app.get('/robots.txt', (req, res) => {
   res.type('text/plain');
-  res.send('User-agent: *\nAllow: /\nSitemap: https://jackpot.allaml.ai/sitemap.xml\n');
+  res.send('User-agent: *\nAllow: /\nDisallow: /check\nDisallow: /chat\nDisallow: /refresh\nDisallow: /reset\nDisallow: /email\nDisallow: /analyze\nDisallow: /draws\nDisallow: /nextdraw\nDisallow: /latestdraw\nDisallow: /jackpot\nDisallow: /status\nDisallow: /mode\nSitemap: https://jackpot.allaml.ai/sitemap.xml\n');
 });
 
 app.get('/sitemap.xml', (req, res) => {
